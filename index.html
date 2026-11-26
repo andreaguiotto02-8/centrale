@@ -45,7 +45,7 @@ footer{text-align:center;color:var(--mut);font-size:12px;padding:18px}
 <footer>Centrale <span id="ver"></span> · <a href="#" id="chiave" style="color:var(--mut)">Cambia chiave</a></footer>
 
 <script>
-const VERSIONE='1.2.0';
+const VERSIONE='1.3.0';
 const VAPID_PUB='BOIfocWHaJA493Tvdz_0UhBcHXNrXdMZsYifqY-I--NE7Uf43nd5FfDTxAbTLnAcTxLY70YFsMK7McqT29o5xqM';
 const REPO='andreaguiotto02-8/centrale-data';
 const FILE='stato.json';
@@ -127,6 +127,12 @@ function disegna(d,offline){
     <div class="pill"><span class="dot idle"></span>${n.idle||0} senza rapporto</div></div>`;
   if(offline)h+='<div class="msg">Sei offline: vedi gli ultimi dati salvati.</div>';
   h+='<main>';
+  const rp=d.report||null;
+  if(rp&&(rp.righe||[]).length||rp&&(rp.scelte||[]).length){
+    h+='<div class="card todo"><h2>Report'+(rp.aggiornato?' <span style="font-size:12px;font-weight:400;color:var(--mut)">'+quando(rp.aggiornato)+'</span>':'')+'</h2>'
+      +(rp.righe||[]).map((t,i)=>'<p>'+(i+1)+'. '+esc(t)+'</p>').join('')
+      +((rp.scelte||[]).length?'<p style="margin-top:10px;font-weight:600">Scelte per te</p>'+(rp.scelte||[]).map((t,i)=>'<p>'+(i+1)+'. '+esc(t)+'</p>').join(''):'')+'</div>';
+  }
   const pc=d.pc||null;
   if(pc&&pc.lavoro===true)h+='<div class="card todo"><h2>Lavori in corso sul PC</h2><p>'+esc(pc.nota||'Tieni il PC acceso: ci sono lavori da fare.')+'</p></div>';
   else if(pc&&pc.lavoro===false)h+='<div class="card"><h2>PC</h2><p>'+esc(pc.nota||'Nessun lavoro da fare: puoi spegnerlo.')+'</p></div>';

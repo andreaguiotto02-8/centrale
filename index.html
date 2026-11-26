@@ -38,20 +38,20 @@ footer{text-align:center;color:var(--mut);font-size:12px;padding:18px}
 </head>
 <body>
 <header>
-  <h1>Centrale<small id="agg">Mai aggiornata</small></h1>
+  <h1>Centrale <span id="vtop" style="font-size:13px;font-weight:400;color:var(--mut)"></span><small id="agg">Mai aggiornata</small></h1>
   <button id="ref" class="p">Aggiorna</button>
 </header>
 <div id="app"></div>
 <footer>Centrale <span id="ver"></span> · <a href="#" id="chiave" style="color:var(--mut)">Cambia chiave</a></footer>
 
 <script>
-const VERSIONE='1.1.0';
+const VERSIONE='1.2.0';
 const VAPID_PUB='BOIfocWHaJA493Tvdz_0UhBcHXNrXdMZsYifqY-I--NE7Uf43nd5FfDTxAbTLnAcTxLY70YFsMK7McqT29o5xqM';
 const REPO='andreaguiotto02-8/centrale-data';
 const FILE='stato.json';
 const LS_KEY='centrale_chiave', LS_DATI='centrale_dati';
 const $=id=>document.getElementById(id);
-$('ver').textContent='v'+VERSIONE;
+$('ver').textContent='v'+VERSIONE;$('vtop').textContent='v'+VERSIONE;
 
 function salva(k,v){try{localStorage.setItem(k,v)}catch(e){}}
 function leggi(k){try{return localStorage.getItem(k)}catch(e){return null}}
@@ -169,7 +169,11 @@ async function carica(){
 $('ref').onclick=carica;
 $('chiave').onclick=e=>{e.preventDefault();schermataChiave();};
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)carica();});
-if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
+if('serviceWorker' in navigator){
+  const avevaSW=!!navigator.serviceWorker.controller;let ricaricato=false;
+  navigator.serviceWorker.addEventListener('controllerchange',()=>{if(avevaSW&&!ricaricato){ricaricato=true;location.reload()}});
+  navigator.serviceWorker.register('sw.js').then(r=>{r.update().catch(()=>{});document.addEventListener('visibilitychange',()=>{if(!document.hidden)r.update().catch(()=>{})})}).catch(()=>{});
+}
 const vecchi=leggi(LS_DATI);
 if(vecchi){try{disegna(JSON.parse(vecchi),false);}catch(e){}}
 carica();

@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0f1117">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<title>Centrale</title>
+<style>
+:root{--bg:#0f1117;--card:#181b24;--line:#272b38;--tx:#e8eaf0;--mut:#8b93a7;--ok:#5dd6a0;--warn:#ffb454;--bad:#ff6b6b;--idle:#6b7385;--acc:#6ea8ff}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:var(--bg);color:var(--tx);font:16px/1.4 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+body{padding:env(safe-area-inset-top) 0 calc(24px + env(safe-area-inset-bottom))}
+header{display:flex;align-items:center;gap:12px;padding:18px 18px 8px}
+header h1{font-size:22px;margin:0;flex:1}
+header small{display:block;font-size:12px;color:var(--mut);font-weight:400;margin-top:2px}
+button{font:inherit;color:var(--tx);background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 14px}
+button.p{background:var(--acc);color:#0b1020;border:0;font-weight:600}
+.pills{display:flex;gap:8px;padding:6px 18px 10px;flex-wrap:wrap}
+.pill{display:flex;align-items:center;gap:6px;background:var(--card);border:1px solid var(--line);border-radius:999px;padding:6px 12px;font-size:14px}
+.dot{width:10px;height:10px;border-radius:50%;background:var(--idle);flex:none}
+.ok{background:var(--ok)}.warn{background:var(--warn)}.bad{background:var(--bad)}.idle{background:var(--idle)}
+main{padding:4px 18px;display:grid;gap:10px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px 16px}
+.card h2{font-size:17px;margin:0 0 6px;display:flex;align-items:center;gap:10px}
+.card p{margin:4px 0;color:#c9cedb;font-size:15px;white-space:pre-line}
+.card .when{font-size:12px;color:var(--mut);margin-top:8px}
+.todo{border-color:#5a4a22}
+.todo h2{color:var(--warn)}
+.msg{padding:14px 18px;color:var(--mut)}
+.setup{padding:18px;display:grid;gap:12px}
+.setup input{font:inherit;color:var(--tx);background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px;width:100%}
+.err{color:var(--bad);padding:0 18px}
+footer{text-align:center;color:var(--mut);font-size:12px;padding:18px}
+</style>
+</head>
+<body>
+<header>
+  <h1>Centrale<small id="agg">Mai aggiornata</small></h1>
+  <button id="ref" class="p">Aggiorna</button>
+</header>
+<div id="app"></div>
+<footer>Centrale <span id="ver"></span> · <a href="#" id="chiave" style="color:var(--mut)">Cambia chiave</a></footer>
+
+<script>
+const VERSIONE='1.0.0';
+const REPO='andreaguiotto02-8/centrale-data';
+const FILE='stato.json';
+const LS_KEY='centrale_chiave', LS_DATI='centrale_dati';
+const $=id=>document.getElementById(id);
+$('ver').textContent='v'+VERSIONE;
+
+function salva(k,v){try{localStorage.setItem(k,v)}catch(e){}}
+function leggi(k){try{return localStorage.getItem(k)}catch(e){return null}}
+function cancella(k){try{localStorage.removeItem(k)}catch(e){}}
+function esc(s){return String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]))}
+
+function quando(iso){
+  if(!iso)return '';
+  const d=new Date(iso); if(isNaN(d))return esc(iso);
+  const ora=Date.now(), m=Math.round((ora-d)/60000);
+  const hh=d.toLocaleTimeString('it-IT',{hour:'2-digit',minute:'2-digit'});
+  const gg=d.toLocaleDateString('it-IT',{day:'numeric',month:'short'});
+  if(m<1)return 'adesso';
+  if(m<60)return m+' min fa';
+  if(m<60*24)return 'oggi alle '+hh;
+  return gg+' alle '+hh;
+}
+
+function schermataChiave(errore){
+  $('app').innerHTML=`<div class="setup">
+    <div>Per vedere i dati serve la chiave di accesso, da inserire una volta sola.</div>
+    <input id="k" type="password" placeholder="Incolla qui la chiave" autocomplete="off">
+    ${errore?'<div class="err" style="padding:0">'+esc(errore)+'</div>':''}
+    <button class="p" id="ok">Salva</button></div>`;
+  $('ok').onclick=()=>{const v=$('k').value.trim(); if(v){salva(LS_KEY,v);carica();}};
+}
+
+function disegna(d,offline){
+  const s=d.sistemi||[];
+  const n={ok:0,warn:0,idle:0};
+  s.forEach(x=>{n[x.stato]=(n[x.stato]||0)+1});
+  const dafare=d.daFare||[];
+  let h=`<div class="pills">
+    <div class="pill"><span class="dot ok"></span>${n.ok||0} in ordine</div>
+    <div class="pill"><span class="dot warn"></span>${n.warn||0} da guardare</div>
+    <div class="pill"><span class="dot idle"></span>${n.idle||0} senza rapporto</div></div>`;
+  if(offline)h+='<div class="msg">Sei offline: vedi gli ultimi dati salvati.</div>';
+  h+='<main>';
+  if(dafare.length){
+    h+='<div class="card todo"><h2>Da fare per te</h2>'+dafare.map((t,i)=>`<p>${i+1}. ${esc(t)}</p>`).join('')+'</div>';
+  }
+  s.forEach(x=>{
+    h+=`<div class="card"><h2><span class="dot ${esc(x.stato||'idle')}"></span>${esc(x.nome)}</h2>
+      <p>${esc(x.rapporto||'Ancora nessun rapporto.')}</p>
+      ${x.aggiornato?'<div class="when">Rapporto di '+quando(x.aggiornato)+'</div>':''}</div>`;
+  });
+  h+='</main>';
+  $('app').innerHTML=h;
+  $('agg').textContent=d.aggiornato?'Aggiornata '+quando(d.aggiornato):'Mai aggiornata';
+}
+
+async function carica(){
+  const chiave=leggi(LS_KEY);
+  if(!chiave){schermataChiave();return;}
+  $('ref').disabled=true;$('ref').textContent='…';
+  try{
+    const r=await fetch(`https://api.github.com/repos/${REPO}/contents/${FILE}?t=${Date.now()}`,{
+      headers:{'Authorization':'Bearer '+chiave,'Accept':'application/vnd.github.raw+json'},cache:'no-store'});
+    if(r.status===401||r.status===403){cancella(LS_KEY);schermataChiave('La chiave non funziona o è scaduta. Inseriscila di nuovo.');return;}
+    if(r.status===404){$('app').innerHTML='<div class="msg">I dati non ci sono ancora. Si creano al primo controllo della Centrale.</div>';return;}
+    if(!r.ok)throw new Error('http '+r.status);
+    const txt=await r.text();
+    const d=JSON.parse(txt);
+    salva(LS_DATI,txt);
+    disegna(d,false);
+  }catch(e){
+    const v=leggi(LS_DATI);
+    if(v){try{disegna(JSON.parse(v),true);}catch(_){$('app').innerHTML='<div class="msg">Non riesco a leggere i dati.</div>';}}
+    else $('app').innerHTML='<div class="msg">Non riesco a collegarmi. Controlla la connessione e riprova.</div>';
+  }finally{$('ref').disabled=false;$('ref').textContent='Aggiorna';}
+}
+
+$('ref').onclick=carica;
+$('chiave').onclick=e=>{e.preventDefault();schermataChiave();};
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)carica();});
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
+const vecchi=leggi(LS_DATI);
+if(vecchi){try{disegna(JSON.parse(vecchi),false);}catch(e){}}
+carica();
+</script>
+</body>
+</html>

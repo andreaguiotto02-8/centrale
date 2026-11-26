@@ -45,7 +45,8 @@ footer{text-align:center;color:var(--mut);font-size:12px;padding:18px}
 <footer>Centrale <span id="ver"></span> · <a href="#" id="chiave" style="color:var(--mut)">Cambia chiave</a></footer>
 
 <script>
-const VERSIONE='1.0.0';
+const VERSIONE='1.1.0';
+const VAPID_PUB='BOIfocWHaJA493Tvdz_0UhBcHXNrXdMZsYifqY-I--NE7Uf43nd5FfDTxAbTLnAcTxLY70YFsMK7McqT29o5xqM';
 const REPO='andreaguiotto02-8/centrale-data';
 const FILE='stato.json';
 const LS_KEY='centrale_chiave', LS_DATI='centrale_dati';
@@ -78,6 +79,43 @@ function schermataChiave(errore){
   $('ok').onclick=()=>{const v=$('k').value.trim(); if(v){salva(LS_KEY,v);carica();}};
 }
 
+function urlB64(b){const p='='.repeat((4-b.length%4)%4),x=(b+p).replace(/-/g,'+').replace(/_/g,'/'),r=atob(x),o=new Uint8Array(r.length);for(let i=0;i<r.length;i++)o[i]=r.charCodeAt(i);return o}
+function toB64(t){return btoa(unescape(encodeURIComponent(t)))}
+function notifCard(){
+  const sup='Notification' in window&&'serviceWorker' in navigator&&'PushManager' in window;
+  const on=sup&&Notification.permission==='granted'&&leggi('centrale_notif');
+  const t=!sup?'Questo telefono non supporta le notifiche (su iPhone installa prima l\'app dalla schermata Home).':on?'Attive su questo telefono.':Notification.permission==='denied'?'Le notifiche sono bloccate: sbloccale dalle impostazioni del telefono per questo sito.':'Ti avviso quando ci sono lavori, problemi o cose da fare.';
+  return '<div class="card"><h2>Notifiche</h2><p id="nt">'+t+'</p>'+(sup?'<button class="'+(on?'':'p')+'" id="attiva">'+(on?'Riattiva su questo telefono':'Attiva notifiche')+'</button>':'')+'</div>';
+}
+async function attivaNotifiche(){
+  const nt=$('nt');const msg=m=>{if(nt)nt.textContent=m};
+  try{
+    const chiave=leggi(LS_KEY);if(!chiave){msg('Prima inserisci la chiave di accesso.');return}
+    const p=await Notification.requestPermission();
+    if(p!=='granted'){msg('Non hai dato il permesso. Riprova e tocca Consenti.');return}
+    msg('Attivo…');
+    const reg=await navigator.serviceWorker.ready;
+    let sub=await reg.pushManager.getSubscription();
+    const vecchio=sub&&sub.endpoint;
+    if(sub){try{await sub.unsubscribe()}catch(e){}}
+    sub=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:urlB64(VAPID_PUB)});
+    const js=sub.toJSON();
+    const url='https://api.github.com/repos/'+REPO+'/contents/push/sub.json';
+    const H={'Authorization':'Bearer '+chiave,'Accept':'application/vnd.github+json'};
+    const g=await fetch(url+'?t='+Date.now(),{headers:H,cache:'no-store'});
+    let l=[],sha;
+    if(g.ok){const j=await g.json();sha=j.sha;try{l=JSON.parse(decodeURIComponent(escape(atob(j.content.replace(/\s/g,'')))))}catch(e){l=[]}}
+    if(!Array.isArray(l))l=[];
+    l=l.filter(x=>x&&x.endpoint!==js.endpoint&&x.endpoint!==vecchio);l.push(js);if(l.length>5)l=l.slice(-5);
+    const body={message:'Notifiche attivate su un telefono',content:toB64(JSON.stringify(l,null,1))};if(sha)body.sha=sha;
+    const w=await fetch(url,{method:'PUT',headers:H,body:JSON.stringify(body)});
+    if(!w.ok){msg(w.status===403||w.status===404?'La chiave non può scrivere. Nella chiave su GitHub metti "Contents" su "Read and write" e riprova.':'Non sono riuscito ad attivarle (errore '+w.status+').');return}
+    salva('centrale_notif','1');
+    try{await reg.showNotification('Centrale',{body:'Notifiche attive. Ti avviso quando serve.',icon:'icons/icon-192.png'})}catch(e){}
+    msg('Attive su questo telefono.');
+  }catch(e){msg('Non sono riuscito ad attivarle: '+(e&&e.message||'errore')+'. Riprova.')}
+}
+
 function disegna(d,offline){
   const s=d.sistemi||[];
   const n={ok:0,warn:0,idle:0};
@@ -89,6 +127,9 @@ function disegna(d,offline){
     <div class="pill"><span class="dot idle"></span>${n.idle||0} senza rapporto</div></div>`;
   if(offline)h+='<div class="msg">Sei offline: vedi gli ultimi dati salvati.</div>';
   h+='<main>';
+  const pc=d.pc||null;
+  if(pc&&pc.lavoro===true)h+='<div class="card todo"><h2>Lavori in corso sul PC</h2><p>'+esc(pc.nota||'Tieni il PC acceso: ci sono lavori da fare.')+'</p></div>';
+  else if(pc&&pc.lavoro===false)h+='<div class="card"><h2>PC</h2><p>'+esc(pc.nota||'Nessun lavoro da fare: puoi spegnerlo.')+'</p></div>';
   if(dafare.length){
     h+='<div class="card todo"><h2>Da fare per te</h2>'+dafare.map((t,i)=>`<p>${i+1}. ${esc(t)}</p>`).join('')+'</div>';
   }
@@ -97,8 +138,10 @@ function disegna(d,offline){
       <p>${esc(x.rapporto||'Ancora nessun rapporto.')}</p>
       ${x.aggiornato?'<div class="when">Rapporto di '+quando(x.aggiornato)+'</div>':''}</div>`;
   });
+  h+=notifCard();
   h+='</main>';
   $('app').innerHTML=h;
+  const at=$('attiva');if(at)at.onclick=attivaNotifiche;
   $('agg').textContent=d.aggiornato?'Aggiornata '+quando(d.aggiornato):'Mai aggiornata';
 }
 

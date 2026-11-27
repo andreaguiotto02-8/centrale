@@ -33,6 +33,17 @@ main{padding:4px 18px;display:grid;gap:10px}
 .setup{padding:18px;display:grid;gap:12px}
 .setup input{font:inherit;color:var(--tx);background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px;width:100%}
 .err{color:var(--bad);padding:0 18px}
+nav{position:fixed;left:0;right:0;bottom:0;display:flex;background:#12151d;border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom);z-index:5}
+nav button{flex:1;border:0;border-radius:0;background:none;color:var(--mut);padding:14px 4px;font-size:15px}
+nav button.on{color:var(--acc);font-weight:600}
+body{padding-bottom:calc(80px + env(safe-area-inset-bottom))}
+.pc{border-width:2px;text-align:center;padding:20px 16px}
+.pc.si{border-color:var(--warn)}.pc.no{border-color:var(--ok)}
+.pc .big{font-size:22px;font-weight:700;margin:4px 0}
+.pc.si .big{color:var(--warn)}.pc.no .big{color:var(--ok)}
+.prj h2{margin-bottom:8px}
+.prj .lab{font-size:12px;color:var(--mut);text-transform:uppercase;letter-spacing:.04em;margin-top:10px}
+.prj .tu{border-left:3px solid var(--warn);padding-left:10px}
 footer{text-align:center;color:var(--mut);font-size:12px;padding:18px}
 </style>
 </head>
@@ -42,16 +53,16 @@ footer{text-align:center;color:var(--mut);font-size:12px;padding:18px}
   <button id="ref" class="p">Aggiorna</button>
 </header>
 <div id="app"></div>
-<footer>Centrale <span id="ver"></span> · <a href="#" id="chiave" style="color:var(--mut)">Cambia chiave</a></footer>
+<nav><button id="t0">Oggi</button><button id="t1">Progetti</button><button id="t2">Impostazioni</button></nav>
 
 <script>
-const VERSIONE='1.3.0';
+const VERSIONE='1.4.0';
 const VAPID_PUB='BOIfocWHaJA493Tvdz_0UhBcHXNrXdMZsYifqY-I--NE7Uf43nd5FfDTxAbTLnAcTxLY70YFsMK7McqT29o5xqM';
 const REPO='andreaguiotto02-8/centrale-data';
 const FILE='stato.json';
 const LS_KEY='centrale_chiave', LS_DATI='centrale_dati';
 const $=id=>document.getElementById(id);
-$('ver').textContent='v'+VERSIONE;$('vtop').textContent='v'+VERSIONE;
+$('vtop').textContent='v'+VERSIONE;
 
 function salva(k,v){try{localStorage.setItem(k,v)}catch(e){}}
 function leggi(k){try{return localStorage.getItem(k)}catch(e){return null}}
@@ -61,13 +72,16 @@ function esc(s){return String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','
 function quando(iso){
   if(!iso)return '';
   const d=new Date(iso); if(isNaN(d))return esc(iso);
-  const ora=Date.now(), m=Math.round((ora-d)/60000);
+  const ora=new Date(), m=Math.round((ora-d)/60000);
   const hh=d.toLocaleTimeString('it-IT',{hour:'2-digit',minute:'2-digit'});
-  const gg=d.toLocaleDateString('it-IT',{day:'numeric',month:'short'});
+  const g0=x=>new Date(x.getFullYear(),x.getMonth(),x.getDate()).getTime();
+  const dd=Math.round((g0(ora)-g0(d))/86400000);
+  if(m<0)return 'alle '+hh;
   if(m<1)return 'adesso';
   if(m<60)return m+' min fa';
-  if(m<60*24)return 'oggi alle '+hh;
-  return gg+' alle '+hh;
+  if(dd===0)return 'oggi alle '+hh;
+  if(dd===1)return 'ieri alle '+hh;
+  return d.toLocaleDateString('it-IT',{day:'numeric',month:'short'})+' alle '+hh;
 }
 
 function schermataChiave(errore){
@@ -116,40 +130,54 @@ async function attivaNotifiche(){
   }catch(e){msg('Non sono riuscito ad attivarle: '+(e&&e.message||'errore')+'. Riprova.')}
 }
 
-function disegna(d,offline){
-  const s=d.sistemi||[];
-  const n={ok:0,warn:0,idle:0};
-  s.forEach(x=>{n[x.stato]=(n[x.stato]||0)+1});
-  const dafare=d.daFare||[];
-  let h=`<div class="pills">
-    <div class="pill"><span class="dot ok"></span>${n.ok||0} in ordine</div>
-    <div class="pill"><span class="dot warn"></span>${n.warn||0} da guardare</div>
-    <div class="pill"><span class="dot idle"></span>${n.idle||0} senza rapporto</div></div>`;
-  if(offline)h+='<div class="msg">Sei offline: vedi gli ultimi dati salvati.</div>';
-  h+='<main>';
-  const rp=d.report||null;
-  if(rp&&(rp.righe||[]).length||rp&&(rp.scelte||[]).length){
-    h+='<div class="card todo"><h2>Report'+(rp.aggiornato?' <span style="font-size:12px;font-weight:400;color:var(--mut)">'+quando(rp.aggiornato)+'</span>':'')+'</h2>'
-      +(rp.righe||[]).map((t,i)=>'<p>'+(i+1)+'. '+esc(t)+'</p>').join('')
-      +((rp.scelte||[]).length?'<p style="margin-top:10px;font-weight:600">Scelte per te</p>'+(rp.scelte||[]).map((t,i)=>'<p>'+(i+1)+'. '+esc(t)+'</p>').join(''):'')+'</div>';
+let DATI=null,OFF=false,TAB=0;
+function disegna(d,offline){DATI=d;OFF=offline;mostra();}
+function mostra(){
+  const d=DATI;if(!d)return;
+  [0,1,2].forEach(i=>$('t'+i).className=i===TAB?'on':'');
+  const prj=(d.progetti&&d.progetti.length)?d.progetti:(d.sistemi||[]).map(x=>({id:x.id,nome:x.nome,stato:x.stato,aggiornato:x.aggiornato,dove:x.rapporto?[x.rapporto]:[],prossimo:'',tu:[]}));
+  const n={ok:0,warn:0,idle:0};prj.forEach(x=>{n[x.stato]=(n[x.stato]||0)+1});
+  let h='';
+  if(OFF)h+='<div class="msg">Sei offline: vedi gli ultimi dati salvati.</div>';
+  if(TAB===0){
+    h+=`<div class="pills"><div class="pill"><span class="dot ok"></span>${n.ok||0} in ordine</div>
+      <div class="pill"><span class="dot warn"></span>${n.warn||0} da guardare</div>
+      <div class="pill"><span class="dot idle"></span>${n.idle||0} in attesa</div></div><main>`;
+    const pc=d.pc||null;
+    if(pc&&pc.lavoro===true)h+='<div class="card pc si"><div class="big">🔴 Tieni il PC acceso</div><p>'+esc(pc.nota||'Ci sono lavori da fare.')+'</p></div>';
+    else if(pc&&pc.lavoro===false)h+='<div class="card pc no"><div class="big">🟢 Puoi spegnere il PC</div><p>'+esc(pc.nota||'Nessun lavoro da fare.')+'</p></div>';
+    else h+='<div class="card pc"><div class="big">PC: stato sconosciuto</div><p>Aspetta il prossimo controllo.</p></div>';
+    const dafare=d.daFare||[];
+    if(dafare.length)h+='<div class="card todo"><h2>Da fare per te</h2>'+dafare.map((t,i)=>`<p>${i+1}. ${esc(t)}</p>`).join('')+'</div>';
+    const tuP=[];prj.forEach(x=>(x.tu||[]).forEach(t=>tuP.push(x.nome+': '+t)));
+    if(tuP.length)h+='<div class="card todo"><h2>Tocca a te</h2>'+tuP.map((t,i)=>`<p>${i+1}. ${esc(t)}</p>`).join('')+'</div>';
+    const rp=d.report||null;
+    if(rp&&((rp.righe||[]).length||(rp.scelte||[]).length)){
+      h+='<div class="card"><h2>Report'+(rp.aggiornato?' <span style="font-size:12px;font-weight:400;color:var(--mut)">'+quando(rp.aggiornato)+'</span>':'')+'</h2>'
+        +(rp.righe||[]).map((t,i)=>'<p>'+(i+1)+'. '+esc(t)+'</p>').join('')
+        +((rp.scelte||[]).length?'<p style="margin-top:10px;font-weight:600">Scelte per te</p>'+(rp.scelte||[]).map((t,i)=>'<p>'+(i+1)+'. '+esc(t)+'</p>').join(''):'')+'</div>';
+    }
+    h+='</main>';
+  }else if(TAB===1){
+    h+='<main>';
+    prj.forEach(x=>{
+      h+=`<div class="card prj"><h2><span class="dot ${esc(x.stato||'idle')}"></span>${esc(x.nome)}</h2>`;
+      if((x.dove||[]).length)h+='<div class="lab">Dove siamo</div>'+x.dove.map(t=>'<p>'+esc(t)+'</p>').join('');
+      if(x.prossimo)h+='<div class="lab">Prossimo passo</div><p>'+esc(x.prossimo)+'</p>';
+      if((x.tu||[]).length)h+='<div class="lab">Tocca a te</div><div class="tu">'+x.tu.map(t=>'<p>'+esc(t)+'</p>').join('')+'</div>';
+      if(x.aggiornato)h+='<div class="when">Aggiornato '+quando(x.aggiornato)+'</div>';
+      h+='</div>';
+    });
+    h+='</main>';
+  }else{
+    h+='<main>'+notifCard()+'<div class="card"><h2>App</h2><p>Versione '+VERSIONE+'</p><button id="chiave">Cambia chiave</button></div></main>';
   }
-  const pc=d.pc||null;
-  if(pc&&pc.lavoro===true)h+='<div class="card todo"><h2>Lavori in corso sul PC</h2><p>'+esc(pc.nota||'Tieni il PC acceso: ci sono lavori da fare.')+'</p></div>';
-  else if(pc&&pc.lavoro===false)h+='<div class="card"><h2>PC</h2><p>'+esc(pc.nota||'Nessun lavoro da fare: puoi spegnerlo.')+'</p></div>';
-  if(dafare.length){
-    h+='<div class="card todo"><h2>Da fare per te</h2>'+dafare.map((t,i)=>`<p>${i+1}. ${esc(t)}</p>`).join('')+'</div>';
-  }
-  s.forEach(x=>{
-    h+=`<div class="card"><h2><span class="dot ${esc(x.stato||'idle')}"></span>${esc(x.nome)}</h2>
-      <p>${esc(x.rapporto||'Ancora nessun rapporto.')}</p>
-      ${x.aggiornato?'<div class="when">Rapporto di '+quando(x.aggiornato)+'</div>':''}</div>`;
-  });
-  h+=notifCard();
-  h+='</main>';
   $('app').innerHTML=h;
   const at=$('attiva');if(at)at.onclick=attivaNotifiche;
+  const ck=$('chiave');if(ck)ck.onclick=e=>{e.preventDefault();schermataChiave();};
   $('agg').textContent=d.aggiornato?'Aggiornata '+quando(d.aggiornato):'Mai aggiornata';
 }
+[0,1,2].forEach(i=>{$('t'+i).onclick=()=>{TAB=i;mostra();window.scrollTo(0,0)}});
 
 async function carica(){
   const chiave=leggi(LS_KEY);
@@ -173,7 +201,6 @@ async function carica(){
 }
 
 $('ref').onclick=carica;
-$('chiave').onclick=e=>{e.preventDefault();schermataChiave();};
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)carica();});
 if('serviceWorker' in navigator){
   const avevaSW=!!navigator.serviceWorker.controller;let ricaricato=false;

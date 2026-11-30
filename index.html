@@ -45,6 +45,23 @@ body{padding-bottom:calc(80px + env(safe-area-inset-bottom))}
 .prj .lab{font-size:12px;color:var(--mut);text-transform:uppercase;letter-spacing:.04em;margin-top:10px}
 .prj .tu{border-left:3px solid var(--warn);padding-left:10px}
 footer{text-align:center;color:var(--mut);font-size:12px;padding:18px}
+.lav{display:flex;gap:10px;padding:10px 0;border-top:1px solid var(--line)}
+.lav:first-of-type{border-top:0}
+.lav .dot{margin-top:6px}
+.lav b{font-weight:600}
+.lav .es{color:#c9cedb;font-size:14px;margin:2px 0;white-space:pre-line}
+.lav .wh{font-size:12px;color:var(--mut)}
+.run{background:var(--acc)}
+.dom{border-color:#2d4a7a}
+.dom h2{color:var(--acc)}
+.dom .opz{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0 6px}
+.dom .tx{display:flex;gap:8px;margin-top:6px}
+.dom .tx input{flex:1;font:inherit;color:var(--tx);background:#0f1117;border:1px solid var(--line);border-radius:12px;padding:10px}
+.dom .ok2{color:var(--ok);font-size:14px;margin-top:6px}
+details.prj summary{list-style:none;cursor:pointer;display:flex;align-items:center;gap:10px;font-size:17px;font-weight:600}
+details.prj summary::-webkit-details-marker{display:none}
+details.prj summary .cn{margin-left:auto;font-size:12px;font-weight:400;color:var(--mut);white-space:nowrap}
+details.prj[open] summary{margin-bottom:8px}
 </style>
 </head>
 <body>
@@ -53,10 +70,10 @@ footer{text-align:center;color:var(--mut);font-size:12px;padding:18px}
   <button id="ref" class="p">Aggiorna</button>
 </header>
 <div id="app"></div>
-<nav><button id="t0">Oggi</button><button id="t1">Progetti</button><button id="t2">Impostazioni</button></nav>
+<nav><button id="t0">Generale</button><button id="t1">Progetti</button><button id="t2">Impostazioni</button></nav>
 
 <script>
-const VERSIONE='1.4.0';
+const VERSIONE='1.5.0';
 const VAPID_PUB='BOIfocWHaJA493Tvdz_0UhBcHXNrXdMZsYifqY-I--NE7Uf43nd5FfDTxAbTLnAcTxLY70YFsMK7McqT29o5xqM';
 const REPO='andreaguiotto02-8/centrale-data';
 const FILE='stato.json';
@@ -130,6 +147,39 @@ async function attivaNotifiche(){
   }catch(e){msg('Non sono riuscito ad attivarle: '+(e&&e.message||'errore')+'. Riprova.')}
 }
 
+function nomeProg(d,id){const p=(d.progetti||[]).find(x=>x.id===id);return p?p.nome:(id||'')}
+function dotLavoro(st){return st==='fatto'?'ok':st==='problema'?'bad':st==='corso'?'run':'idle'}
+function etichettaLavoro(st){return st==='fatto'?'Fatto':st==='problema'?'Problema':st==='corso'?'In corso':'In coda'}
+function lavoroHtml(d,l,conProg){
+  const t=l.fine||l.il;
+  return '<div class="lav"><span class="dot '+dotLavoro(l.stato)+'"></span><div><b>'+esc(l.titolo||'')+'</b>'
+    +(l.esito?'<div class="es">'+esc(l.esito)+'</div>':'')
+    +'<div class="wh">'+etichettaLavoro(l.stato)+(conProg&&l.progetto?' · '+esc(nomeProg(d,l.progetto)):'')+(t?' · '+quando(t):'')+'</div></div></div>';
+}
+function risposteLocali(){try{return JSON.parse(leggi('centrale_risposte')||'{}')}catch(e){return {}}}
+function domandaHtml(d,q){
+  const ris=risposteLocali();
+  if(ris[q.id])return '<div class="card dom"><h2>'+esc(nomeProg(d,q.progetto)||'Domanda')+'</h2><p>'+esc(q.testo)+'</p><div class="ok2">Risposta inviata: '+esc(ris[q.id])+'</div></div>';
+  const opz=(q.opzioni&&q.opzioni.length)?q.opzioni:['Sì','No'];
+  return '<div class="card dom" data-q="'+esc(q.id)+'"><h2>'+esc(nomeProg(d,q.progetto)||'Domanda')+'</h2><p>'+esc(q.testo)+'</p>'
+    +'<div class="opz">'+opz.map(o=>'<button class="p" data-r="'+esc(o)+'">'+esc(o)+'</button>').join('')+'</div>'
+    +'<div class="tx"><input type="text" placeholder="Scrivi una risposta"><button data-t="1">Invia</button></div><div class="ok2" style="color:var(--mut)"></div></div>';
+}
+async function inviaRisposta(id,testo,box){
+  const msg=m=>{const e=box&&box.querySelector('.ok2');if(e)e.textContent=m};
+  const chiave=leggi(LS_KEY);if(!chiave){msg('Manca la chiave di accesso.');return}
+  msg('Invio…');
+  try{
+    const url='https://api.github.com/repos/'+REPO+'/contents/risposte/'+encodeURIComponent(id)+'.json';
+    const H={'Authorization':'Bearer '+chiave,'Accept':'application/vnd.github+json'};
+    const body={message:'Risposta di Otto',content:toB64(JSON.stringify({id:id,risposta:testo,il:new Date().toISOString()},null,1))};
+    let w=await fetch(url,{method:'PUT',headers:H,body:JSON.stringify(body)});
+    if(w.status===422){const g=await fetch(url+'?t='+Date.now(),{headers:H,cache:'no-store'});if(g.ok){body.sha=(await g.json()).sha;w=await fetch(url,{method:'PUT',headers:H,body:JSON.stringify(body)})}}
+    if(!w.ok){msg('Non sono riuscito a inviarla (errore '+w.status+'). Riprova.');return}
+    const r=risposteLocali();r[id]=testo;salva('centrale_risposte',JSON.stringify(r));mostra();
+  }catch(e){msg('Non sono riuscito a inviarla. Controlla la connessione.')}
+}
+
 let DATI=null,OFF=false,TAB=0;
 function disegna(d,offline){DATI=d;OFF=offline;mostra();}
 function mostra(){
@@ -147,10 +197,14 @@ function mostra(){
     if(pc&&pc.lavoro===true)h+='<div class="card pc si"><div class="big">🔴 Tieni il PC acceso</div><p>'+esc(pc.nota||'Ci sono lavori da fare.')+'</p></div>';
     else if(pc&&pc.lavoro===false)h+='<div class="card pc no"><div class="big">🟢 Puoi spegnere il PC</div><p>'+esc(pc.nota||'Nessun lavoro da fare.')+'</p></div>';
     else h+='<div class="card pc"><div class="big">PC: stato sconosciuto</div><p>Aspetta il prossimo controllo.</p></div>';
+    const dom=(d.domande||[]);
+    if(dom.length)h+=dom.map(q=>domandaHtml(d,q)).join('');
     const dafare=d.daFare||[];
     if(dafare.length)h+='<div class="card todo"><h2>Da fare per te</h2>'+dafare.map((t,i)=>`<p>${i+1}. ${esc(t)}</p>`).join('')+'</div>';
     const tuP=[];prj.forEach(x=>(x.tu||[]).forEach(t=>tuP.push(x.nome+': '+t)));
     if(tuP.length)h+='<div class="card todo"><h2>Tocca a te</h2>'+tuP.map((t,i)=>`<p>${i+1}. ${esc(t)}</p>`).join('')+'</div>';
+    const lav=(d.lavori||[]).slice().sort((a,b)=>new Date(b.fine||b.il||0)-new Date(a.fine||a.il||0)).slice(0,25);
+    h+='<div class="card"><h2>Lavori</h2>'+(lav.length?lav.map(l=>lavoroHtml(d,l,true)).join(''):'<p>Ancora nessun lavoro.</p>')+'</div>';
     const rp=d.report||null;
     if(rp&&((rp.righe||[]).length||(rp.scelte||[]).length)){
       h+='<div class="card"><h2>Report'+(rp.aggiornato?' <span style="font-size:12px;font-weight:400;color:var(--mut)">'+quando(rp.aggiornato)+'</span>':'')+'</h2>'
@@ -161,18 +215,32 @@ function mostra(){
   }else if(TAB===1){
     h+='<main>';
     prj.forEach(x=>{
-      h+=`<div class="card prj"><h2><span class="dot ${esc(x.stato||'idle')}"></span>${esc(x.nome)}</h2>`;
+      const mie=(d.lavori||[]).filter(l=>l.progetto===x.id).sort((a,b)=>new Date(b.fine||b.il||0)-new Date(a.fine||a.il||0));
+      const inCoda=mie.filter(l=>l.stato==='coda'||l.stato==='corso').length;
+      const qs=(d.domande||[]).filter(q=>q.progetto===x.id&&!risposteLocali()[q.id]);
+      const cn=[inCoda?inCoda+' in coda':'',qs.length?qs.length+(qs.length>1?' domande':' domanda'):''].filter(Boolean).join(' · ');
+      h+=`<details class="card prj"><summary><span class="dot ${esc(x.stato||'idle')}"></span>${esc(x.nome)}<span class="cn">${esc(cn)}</span></summary>`;
       if((x.dove||[]).length)h+='<div class="lab">Dove siamo</div>'+x.dove.map(t=>'<p>'+esc(t)+'</p>').join('');
       if(x.prossimo)h+='<div class="lab">Prossimo passo</div><p>'+esc(x.prossimo)+'</p>';
       if((x.tu||[]).length)h+='<div class="lab">Tocca a te</div><div class="tu">'+x.tu.map(t=>'<p>'+esc(t)+'</p>').join('')+'</div>';
+      if(qs.length)h+='<div class="lab">Domande per te</div>'+qs.map(q=>domandaHtml(d,q)).join('');
+      if(mie.length)h+='<div class="lab">Ultimi lavori</div>'+mie.slice(0,5).map(l=>lavoroHtml(d,l,false)).join('');
       if(x.aggiornato)h+='<div class="when">Aggiornato '+quando(x.aggiornato)+'</div>';
-      h+='</div>';
+      h+='</details>';
     });
     h+='</main>';
   }else{
     h+='<main>'+notifCard()+'<div class="card"><h2>App</h2><p>Versione '+VERSIONE+'</p><button id="chiave">Cambia chiave</button></div></main>';
   }
+  const aperti=[...document.querySelectorAll('details.prj[open] summary')].map(e=>e.textContent);
   $('app').innerHTML=h;
+  document.querySelectorAll('details.prj').forEach(e=>{if(aperti.includes(e.querySelector('summary').textContent))e.open=true});
+  document.querySelectorAll('[data-q]').forEach(box=>{
+    const id=box.getAttribute('data-q');
+    box.querySelectorAll('button[data-r]').forEach(b=>b.onclick=()=>inviaRisposta(id,b.getAttribute('data-r'),box));
+    const tb=box.querySelector('button[data-t]'),inp=box.querySelector('input');
+    if(tb)tb.onclick=()=>{const v=inp.value.trim();if(v)inviaRisposta(id,v,box)};
+  });
   const at=$('attiva');if(at)at.onclick=attivaNotifiche;
   const ck=$('chiave');if(ck)ck.onclick=e=>{e.preventDefault();schermataChiave();};
   $('agg').textContent=d.aggiornato?'Aggiornata '+quando(d.aggiornato):'Mai aggiornata';
@@ -191,7 +259,16 @@ async function carica(){
     if(!r.ok)throw new Error('http '+r.status);
     const txt=await r.text();
     const d=JSON.parse(txt);
-    salva(LS_DATI,txt);
+    try{
+      const ro=await fetch(`https://api.github.com/repos/${REPO}/contents/officina.json?t=${Date.now()}`,{
+        headers:{'Authorization':'Bearer '+chiave,'Accept':'application/vnd.github.raw+json'},cache:'no-store'});
+      if(ro.ok){const o=JSON.parse(await ro.text());
+        if(Array.isArray(o.lavori))d.lavori=o.lavori;
+        if(Array.isArray(o.domande))d.domande=o.domande;
+        if(o.pc&&typeof o.pc.lavoro==='boolean')d.pc=o.pc;
+        if(o.aggiornato&&(!d.aggiornato||new Date(o.aggiornato)>new Date(d.aggiornato)))d.aggiornato=o.aggiornato;}
+    }catch(e){}
+    salva(LS_DATI,JSON.stringify(d));
     disegna(d,false);
   }catch(e){
     const v=leggi(LS_DATI);

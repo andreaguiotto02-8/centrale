@@ -74,7 +74,7 @@ details.prj[open] summary{margin-bottom:8px}
 <nav><button id="t0">Generale</button><button id="t3">Domande</button><button id="t4">Da fare tu</button><button id="t1">Progetti</button><button id="t2">Impostazioni</button></nav>
 
 <script>
-const VERSIONE='1.8.0';
+const VERSIONE='1.9.0';
 const VAPID_PUB='BOIfocWHaJA493Tvdz_0UhBcHXNrXdMZsYifqY-I--NE7Uf43nd5FfDTxAbTLnAcTxLY70YFsMK7McqT29o5xqM';
 const REPO='andreaguiotto02-8/centrale-data';
 const FILE='stato.json';
@@ -226,12 +226,12 @@ function mostra(){
     const fl=fattiLocali(),tutte=d.dafare||[],da=tutte.filter(v=>!fl[v.id]),fa=tutte.filter(v=>fl[v.id]);
     h+='<main>';
     if(!da.length)h+='<div class="card"><h2>Niente da fare</h2><p>Non devi provare né fare niente per ora.</p></div>';
-    const card=(v,fatto)=>'<div class="card todo"><h2>'+(v.tipo==='app'?'📱 ':'🔧 ')+esc(v.titolo)+'</h2>'
+    const card=(v,fatto)=>'<details class="card todo"><summary style="cursor:pointer;font-weight:600;font-size:16px">'+(v.tipo==='app'?'📱 ':'🔧 ')+esc(v.titolo)+'</summary>'
       +(v.dove?'<p class="ctx"><b>Dove:</b> '+esc(v.dove)+'</p>':'')
       +((v.passi||[]).length?(v.passi||[]).map((t,i)=>'<p>'+(i+1)+'. '+esc(t)+'</p>').join(''):'')
       +(v.controlla?'<p><b>Cosa controllare:</b> '+esc(v.controlla)+'</p>':'')
       +'<div class="opz">'+(v.link?'<a class="p" href="'+esc(v.link)+'" target="_blank" rel="noopener" style="text-decoration:none;display:inline-block;padding:10px 14px;border-radius:10px">Apri / scarica</a>':'')
-      +'<button data-f="'+esc(v.id)+'">'+'Fatto'+'</button></div></div>';
+      +'<button data-f="'+esc(v.id)+'">'+'Fatto'+'</button></div></details>';
     h+=da.map(v=>card(v,false)).join('');
     h+='</main>';
   }else if(TAB===1){

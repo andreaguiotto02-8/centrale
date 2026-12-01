@@ -74,7 +74,7 @@ details.prj[open] summary{margin-bottom:8px}
 <nav><button id="t0">Generale</button><button id="t3">Domande</button><button id="t4">Da fare tu</button><button id="t1">Progetti</button><button id="t2">Impostazioni</button></nav>
 
 <script>
-const VERSIONE='1.7.1';
+const VERSIONE='1.8.0';
 const VAPID_PUB='BOIfocWHaJA493Tvdz_0UhBcHXNrXdMZsYifqY-I--NE7Uf43nd5FfDTxAbTLnAcTxLY70YFsMK7McqT29o5xqM';
 const REPO='andreaguiotto02-8/centrale-data';
 const FILE='stato.json';
@@ -193,9 +193,7 @@ function mostra(){
   let h='';
   if(OFF)h+='<div class="msg">Sei offline: vedi gli ultimi dati salvati.</div>';
   if(TAB===0){
-    h+=`<div class="pills"><div class="pill"><span class="dot ok"></span>${n.ok||0} in ordine</div>
-      <div class="pill"><span class="dot warn"></span>${n.warn||0} da guardare</div>
-      <div class="pill"><span class="dot idle"></span>${n.idle||0} in attesa</div></div><main>`;
+    h+='<main>';
     const pc=d.pc||null;
     if(pc&&pc.lavoro===true)h+='<div class="card pc si"><div class="big">🔴 Tieni il PC acceso</div><p>'+esc(pc.nota||'Ci sono lavori da fare.')+'</p></div>';
     else if(pc&&pc.lavoro===false)h+='<div class="card pc no"><div class="big">🟢 Puoi spegnere il PC</div><p>'+esc(pc.nota||'Nessun lavoro da fare.')+'</p></div>';
@@ -205,10 +203,12 @@ function mostra(){
     if(nuove.length)h+='<div class="card dom"><h2>Hai '+nuove.length+(nuove.length>1?' domande':' domanda')+'</h2><p>Rispondi quando puoi: il lavoro non si ferma ad aspettarti.</p><div class="opz"><button class="p" id="vaiDom">Vai alle domande</button></div></div>';
     const nft=(d.dafare||[]).filter(v=>!fattiLocali()[v.id]).length;
     if(nft)h+='<div class="card todo"><h2>Hai '+nft+(nft>1?' cose':' cosa')+' da fare</h2><p>Cose da provare o da fare sul PC e sul telefono.</p><div class="opz"><button class="p" id="vaiFt">Vai a "Da fare tu"</button></div></div>';
-    const tuP=[];prj.forEach(x=>(x.tu||[]).forEach(t=>tuP.push(x.nome+': '+t)));
-    if(tuP.length)h+='<div class="card todo"><h2>Tocca a te</h2>'+tuP.map((t,i)=>`<p>${i+1}. ${esc(t)}</p>`).join('')+'</div>';
-    const lav=(d.lavori||[]).slice().sort((a,b)=>new Date(b.fine||b.il||0)-new Date(a.fine||a.il||0)).slice(0,25);
-    h+='<div class="card"><h2>Lavori</h2>'+(lav.length?lav.map(l=>lavoroHtml(d,l,true)).join(''):'<p>Ancora nessun lavoro.</p>')+'</div>';
+    const lavAll=(d.lavori||[]).slice().sort((a,b)=>new Date(b.fine||b.il||0)-new Date(a.fine||a.il||0));
+    const prob=lavAll.filter(l=>l.stato==='problema'&&(Date.now()-new Date(l.fine||l.il||0))<6*3600*1000).slice(0,3);
+    const inc=lavAll.filter(l=>l.stato==='coda'||l.stato==='corso');
+    if(prob.length)h+='<div class="card"><h2>Problemi recenti</h2>'+prob.map(l=>lavoroHtml(d,l,true)).join('')+'</div>';
+    if(inc.length)h+='<div class="card"><h2>In corso</h2>'+inc.slice(0,5).map(l=>lavoroHtml(d,l,true)).join('')+'</div>';
+    h+='<details class="card"><summary><b>Ultimi lavori</b></summary>'+(lavAll.length?lavAll.slice(0,15).map(l=>lavoroHtml(d,l,true)).join(''):'<p>Ancora nessun lavoro.</p>')+'</details>';
     const rp=d.report||null;
     if(rp&&((rp.righe||[]).length||(rp.scelte||[]).length)){
       h+='<div class="card"><h2>Report'+(rp.aggiornato?' <span style="font-size:12px;font-weight:400;color:var(--mut)">'+quando(rp.aggiornato)+'</span>':'')+'</h2>'

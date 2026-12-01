@@ -13,7 +13,7 @@
 </head>
 <body>
   <header class="testata">
-    <h1>Watchlist</h1>
+    <h1>Watchlist <small id="versione" class="versione"></small></h1>
     <button id="btn-aggiungi" class="btn-primario">+ Aggiungi</button>
   </header>
 
@@ -32,7 +32,23 @@
     <label class="btn-link">Ripristina copia
       <input id="file-importa" type="file" accept="application/json,.json" hidden>
     </label>
+    <p id="crediti" class="crediti"></p>
   </footer>
+
+  <dialog id="scelta">
+    <form id="form-scelta">
+      <h2>Scegli il titolo giusto</h2>
+      <div class="riga-cerca">
+        <input name="testo" type="search" maxlength="200" autocomplete="off" aria-label="Titolo da cercare">
+        <button type="submit" class="btn-primario">Cerca</button>
+      </div>
+      <div id="candidati" class="candidati"></div>
+      <div class="modulo-azioni">
+        <span class="spazio"></span>
+        <button type="button" id="btn-chiudi-scelta" class="btn-link">Chiudi</button>
+      </div>
+    </form>
+  </dialog>
 
   <dialog id="modulo">
     <form id="form-titolo" method="dialog">

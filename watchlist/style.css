@@ -83,7 +83,28 @@ main { padding: 0 12px; }
 .ep.fatto { border-color: var(--verde); }
 
 .vuoto { text-align: center; color: var(--muto); padding: 32px 16px; }
-.piede { display: flex; justify-content: center; gap: 16px; padding: 24px 12px 32px; font-size: .9rem; }
+.piede { display: flex; flex-wrap: wrap; justify-content: center; gap: 16px; padding: 24px 12px 32px; font-size: .9rem; }
+.crediti { flex-basis: 100%; margin: 0; text-align: center; font-size: .75rem; color: var(--muto); }
+.crediti a { color: var(--muto); }
+.versione { font-size: .7rem; font-weight: 400; color: var(--muto); }
+
+.descrizione {
+  margin: 6px 0 0; font-size: .85rem; color: var(--muto); cursor: pointer;
+  display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden;
+}
+.descrizione.estesa { display: block; -webkit-line-clamp: unset; }
+.fonte { margin: 4px 0 0; font-size: .75rem; color: var(--muto); display: flex; flex-wrap: wrap; align-items: center; }
+.fonte a { color: var(--muto); }
+.btn-link.piccolo { min-height: 32px; padding: 4px 6px; font-size: .75rem; }
+
+.riga-cerca { display: flex; gap: 8px; align-items: center; margin-bottom: 12px; }
+.riga-cerca input { margin-top: 0; flex: 1; }
+.candidati { max-height: 60vh; overflow-y: auto; margin-bottom: 8px; }
+.candidato { display: flex; gap: 10px; width: 100%; text-align: left; padding: 8px; border: 1px solid var(--bordo); border-radius: 10px; margin-bottom: 6px; }
+.candidato.attuale { border-color: var(--accento); }
+.candidato img, .mini-segnaposto { flex: 0 0 40px; width: 40px; height: 60px; border-radius: 6px; object-fit: cover; background: var(--bordo); }
+.candidato-testo { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.candidato-testo small { font-size: .75rem; }
 
 dialog { width: min(94vw, 520px); background: var(--carta); color: var(--testo); border: 1px solid var(--bordo); border-radius: 16px; padding: 16px; }
 dialog::backdrop { background: rgba(0, 0, 0, .6); }

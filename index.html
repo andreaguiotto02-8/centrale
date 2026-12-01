@@ -74,7 +74,7 @@ details.prj[open] summary{margin-bottom:8px}
 <nav><button id="t0">Generale</button><button id="t3">Domande</button><button id="t4">Da fare tu</button><button id="t1">Progetti</button><button id="t2">Impostazioni</button></nav>
 
 <script>
-const VERSIONE='1.9.0';
+const VERSIONE='1.10.0';
 const VAPID_PUB='BOIfocWHaJA493Tvdz_0UhBcHXNrXdMZsYifqY-I--NE7Uf43nd5FfDTxAbTLnAcTxLY70YFsMK7McqT29o5xqM';
 const REPO='andreaguiotto02-8/centrale-data';
 const FILE='stato.json';
@@ -242,6 +242,12 @@ function mostra(){
       const qs=(d.domande||[]).filter(q=>q.progetto===x.id&&!risposteLocali()[q.id]);
       const cn=[inCoda?inCoda+' in coda':'',qs.length?qs.length+(qs.length>1?' domande':' domanda'):''].filter(Boolean).join(' · ');
       h+=`<details class="card prj"><summary><span class="dot ${esc(x.stato||'idle')}"></span>${esc(x.nome)}<span class="cn">${esc(cn)}</span></summary>`;
+      const qd=(d.quadro&&d.quadro.progetti||{})[x.id];
+      if(qd){
+        if((qd.parte||[]).length)h+='<div class="lab">Cosa ne fa parte</div>'+qd.parte.map(t=>'<p>• '+esc(t)+'</p>').join('');
+        if(qd.punto)h+='<div class="lab">A che punto siamo</div><p>'+esc(qd.punto)+'</p>';
+        if((qd.serve||[]).length)h+='<div class="lab">Cosa serve da te</div>'+qd.serve.map(t=>'<p>• '+esc(t)+'</p>').join('');
+      }
       if((x.dove||[]).length)h+='<div class="lab">Dove siamo</div>'+x.dove.map(t=>'<p>'+esc(t)+'</p>').join('');
       if(x.prossimo)h+='<div class="lab">Prossimo passo</div><p>'+esc(x.prossimo)+'</p>';
       if((x.tu||[]).length)h+='<div class="lab">Tocca a te</div><div class="tu">'+x.tu.map(t=>'<p>'+esc(t)+'</p>').join('')+'</div>';
@@ -302,6 +308,11 @@ async function carica(){
       const rf=await fetch(`https://api.github.com/repos/${REPO}/contents/dafare.json?t=${Date.now()}`,{
         headers:{'Authorization':'Bearer '+chiave,'Accept':'application/vnd.github.raw+json'},cache:'no-store'});
       if(rf.ok){const f=JSON.parse(await rf.text());if(Array.isArray(f.voci))d.dafare=f.voci;}
+    }catch(e){}
+    try{
+      const rq=await fetch(`https://api.github.com/repos/${REPO}/contents/quadro.json?t=${Date.now()}`,{
+        headers:{'Authorization':'Bearer '+chiave,'Accept':'application/vnd.github.raw+json'},cache:'no-store'});
+      if(rq.ok){d.quadro=JSON.parse(await rq.text());}
     }catch(e){}
     d.letto=new Date().toISOString();
     salva(LS_DATI,JSON.stringify(d));

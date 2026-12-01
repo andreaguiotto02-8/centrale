@@ -2,6 +2,7 @@
 
 /* ---------- Dati (salvati solo sul telefono) ---------- */
 
+const VERSIONE_APP = '1.1.0'; // aumentare a ogni pubblicazione (anche in sw.js)
 const CHIAVE = 'watchlist.dati.v1';
 const SENZA_SEZIONE = 'Senza sezione';
 const SCHEDE = [
@@ -169,24 +170,38 @@ form.addEventListener('submit', e => {
   const esistente = stato.inModifica && dati.titoli.find(x => x.id === stato.inModifica);
   const t = esistente || { id: nuovoId(), aggiunto: adesso(), visto: null, guardando: false, stagioni: [], piattaforme: [] };
 
+  let conteggi = null;
+  if (form.tipo.value === 'serie') {
+    conteggi = leggiConteggi(form.episodi.value);
+    const persi = episodiPersi(conteggi, t.stagioni);
+    if (persi > 0 && !confirm(`Così perderesti ${persi} episodi già spuntati. Continuare?`)) return;
+  }
+
+  const titoloCambiato = esistente && esistente.titolo !== titolo;
+  const generiPrima = (t.generi || []).join('|');
+  const episodiPrima = (t.stagioni || []).map(s => s.episodi.length).join('|');
+
   t.titolo = titolo;
   t.tipo = form.tipo.value;
   t.sezione = form.sezione.value.trim();
   t.generi = leggiGeneri(form.generi.value);
   t.note = form.note.value.trim();
-
-  if (t.tipo === 'serie') {
-    const conteggi = leggiConteggi(form.episodi.value);
-    const persi = episodiPersi(conteggi, t.stagioni);
-    if (persi > 0 && !confirm(`Così perderesti ${persi} episodi già spuntati. Continuare?`)) return;
-    t.stagioni = costruisciStagioni(conteggi, t.stagioni);
-  }
+  if (conteggi) t.stagioni = costruisciStagioni(conteggi, t.stagioni);
   // Se diventa "film" le stagioni restano salvate: nessuno storico perso.
+
+  // Se Otto cambia a mano generi o episodi, da lì in poi sono suoi: la fonte non li tocca più.
+  if (t.fonte) {
+    const togli = [];
+    if (t.generi.join('|') !== generiPrima) togli.push('generi');
+    if (conteggi && t.stagioni.map(s => s.episodi.length).join('|') !== episodiPrima) togli.push('stagioni');
+    t.fonte.campi = t.fonte.campi.filter(k => !togli.includes(k));
+  }
+  if (titoloCambiato && !t.fonte) t.fonteCercata = null;
 
   if (!esistente) dati.titoli.push(t);
   dlg.close();
   salvaERidisegna();
-  if (!esistente) arricchisci(t);
+  if (!t.fonte) arricchisci(t);
 });
 
 form.tipo.addEventListener('change', aggiornaCampoEpisodi);
@@ -202,26 +217,158 @@ document.getElementById('btn-elimina').addEventListener('click', () => {
 });
 document.getElementById('btn-aggiungi').addEventListener('click', () => apriModulo(null));
 
-/* ---------- Punto previsto: dettagli da fonti esterne (fonti.js) ---------- */
+/* ---------- Dettagli automatici da fonti esterne (fonti.js) ---------- */
 
+const CAMPI_FONTE = ['copertina', 'descrizione', 'anno', 'link', 'generi', 'piattaforme'];
+const RIPROVA_MS = 24 * 3600 * 1000;      // titolo non trovato: riprova dopo un giorno
+const AGGIORNA_MS = 7 * 24 * 3600 * 1000; // serie in corso: nuovi episodi una volta a settimana
+const fontiAttive = () => !!(window.Fonti && Fonti.attivo);
+const inLavorazione = new Set();
+
+// Quanti episodi di una stagione vanno tenuti per non perdere nessuna spunta.
+const ultimoSpuntato = s => s ? s.episodi.reduce((m, v, i) => v ? i + 1 : m, 0) : 0;
+
+/*
+ * Applica i dati trovati. Regole: riempie solo i campi vuoti o quelli già riempiti
+ * in automatico; ciò che Otto ha scritto resta com'è; le spunte non si perdono mai.
+ */
+function applicaDettagli(t, d) {
+  const auto = new Set(t.fonte ? t.fonte.campi : []);
+  const campi = [];
+  for (const k of CAMPI_FONTE) {
+    if (!vuoto(t[k]) && !auto.has(k)) continue; // scritto da Otto
+    if (!vuoto(d[k])) { t[k] = d[k]; campi.push(k); }
+    else if (auto.has(k)) delete t[k];          // apparteneva alla scelta precedente
+  }
+  if (t.tipo === 'serie' && Array.isArray(d.stagioni) && d.stagioni.length) {
+    if (vuoto(t.stagioni) || auto.has('stagioni')) {
+      const vecchie = t.stagioni || [];
+      const quante = Math.max(d.stagioni.length, ...vecchie.map((s, i) => ultimoSpuntato(s) ? i + 1 : 0));
+      const conteggi = Array.from({ length: quante }, (_, i) => Math.max(d.stagioni[i] || 0, ultimoSpuntato(vecchie[i])));
+      t.stagioni = costruisciStagioni(conteggi, vecchie);
+      campi.push('stagioni');
+    }
+  } else if (auto.has('stagioni')) {
+    campi.push('stagioni'); // restano com'erano (con le spunte), ancora "automatiche"
+  }
+  t.fonte = { nome: d.fonteNome, fonte: d.fonte, id: d.id, campi };
+  t.dettagliAggiornati = adesso();
+}
+
+const titoloAncoraPresente = t => dati.titoli.includes(t) && !(dlg.open && stato.inModifica === t.id);
+
+// Primo recupero: sceglie da solo il risultato più probabile.
 async function arricchisci(t) {
-  if (!window.Fonti || !Fonti.attivo) return;
+  if (!fontiAttive() || inLavorazione.has(t.id)) return;
+  inLavorazione.add(t.id);
   try {
-    const d = await Fonti.cercaDettagli(t.titolo, t.tipo);
-    if (!d) return;
-    // Riempie solo campi vuoti; non tocca mai visti, "Sto guardando" o spunte.
-    for (const k of ['copertina', 'anno', 'link', 'generi', 'piattaforme']) {
-      if (!vuoto(d[k]) && vuoto(t[k])) t[k] = d[k];
-    }
-    if (t.tipo === 'serie' && Array.isArray(d.stagioni) && vuoto(t.stagioni)) {
-      t.stagioni = costruisciStagioni(d.stagioni);
-    }
-    t.dettagliAggiornati = adesso();
+    const scelto = await Fonti.migliore(t.titolo, t.tipo);
+    if (!titoloAncoraPresente(t)) return;
+    if (!scelto) { t.fonteCercata = adesso(); return salvaERidisegna(); }
+    const d = await Fonti.dettagli(scelto);
+    if (!titoloAncoraPresente(t) || t.fonte) return;
+    if (d.tipo !== t.tipo) t.tipo = d.tipo; // le stagioni già salvate restano comunque
+    applicaDettagli(t, d);
+    t.fonteCercata = adesso();
     salvaERidisegna();
   } catch (e) {
-    console.warn('Dettagli non recuperati', e);
+    console.warn('Dettagli non recuperati (riproverò)', e);
+  } finally {
+    inLavorazione.delete(t.id);
   }
 }
+
+// Serie in corso: aggiunge in automatico gli episodi nuovi (mai toglie spunte).
+async function aggiornaDaFonte(t) {
+  if (!fontiAttive() || !t.fonte || inLavorazione.has(t.id)) return;
+  inLavorazione.add(t.id);
+  try {
+    const d = await Fonti.aggiorna(t.fonte);
+    if (!d || !titoloAncoraPresente(t)) return;
+    applicaDettagli(t, d);
+    salvaERidisegna();
+  } catch (e) {
+    console.warn('Aggiornamento non riuscito', e);
+  } finally {
+    inLavorazione.delete(t.id);
+  }
+}
+
+async function arricchisciTutti() {
+  if (!fontiAttive()) return;
+  const ora = Date.now();
+  for (const t of [...dati.titoli]) {
+    if (!t.fonte) {
+      if (!t.fonteCercata || ora - Date.parse(t.fonteCercata) > RIPROVA_MS) await arricchisci(t);
+    } else if (t.tipo === 'serie' && !t.visto && t.fonte.fonte === 'tvmaze'
+      && ora - Date.parse(t.dettagliAggiornati || 0) > AGGIORNA_MS) {
+      await aggiornaDaFonte(t);
+    }
+  }
+}
+
+/* ---------- Scelta del risultato giusto ("Cambia") ---------- */
+
+const dlgScelta = document.getElementById('scelta');
+const formScelta = document.getElementById('form-scelta');
+let titoloInScelta = null;
+let ricercaN = 0;
+
+function apriScelta(t) {
+  if (!fontiAttive()) return;
+  titoloInScelta = t;
+  formScelta.testo.value = t.titolo;
+  dlgScelta.showModal();
+  cercaCandidati();
+}
+
+async function cercaCandidati() {
+  const n = ++ricercaN;
+  const box = document.getElementById('candidati');
+  const testo = formScelta.testo.value.trim();
+  if (!testo) return;
+  box.replaceChildren(el('p', { class: 'muto' }, 'Cerco…'));
+  const t = titoloInScelta;
+  const ordine = t.tipo === 'serie' ? ['serie', 'film'] : ['film', 'serie'];
+  const risultati = await Promise.allSettled(ordine.map(tipo => Fonti.cerca(testo, tipo)));
+  if (n !== ricercaN) return;
+  const lista = risultati.flatMap(r => r.status === 'fulfilled' ? r.value.slice(0, 6) : []);
+  const errori = risultati.every(r => r.status === 'rejected');
+  if (!lista.length) {
+    return box.replaceChildren(el('p', { class: 'muto' },
+      errori ? 'Le fonti non rispondono. Riprova più tardi.' : 'Nessun risultato. Prova a scrivere il titolo in un altro modo.'));
+  }
+  box.replaceChildren(...lista.map(c => {
+    const attuale = t.fonte && t.fonte.fonte === c.fonte && t.fonte.id === c.id;
+    return el('button', { type: 'button', class: 'candidato' + (attuale ? ' attuale' : ''), onclick: () => scegli(c) },
+      c.copertina ? el('img', { src: c.copertina, alt: '', loading: 'lazy', referrerPolicy: 'no-referrer' })
+        : el('span', { class: 'mini-segnaposto' }),
+      el('span', { class: 'candidato-testo' },
+        el('strong', {}, c.nome, c.anno ? ` (${c.anno})` : ''),
+        el('small', {}, `${c.tipo === 'serie' ? 'Serie' : 'Film'} · ${c.fonteNome}${attuale ? ' · scelto ora' : ''}`),
+        c.descrizione ? el('small', { class: 'muto' }, c.descrizione.slice(0, 110) + (c.descrizione.length > 110 ? '…' : '')) : null));
+  }));
+}
+
+async function scegli(c) {
+  const t = titoloInScelta;
+  const box = document.getElementById('candidati');
+  box.replaceChildren(el('p', { class: 'muto' }, 'Carico i dettagli…'));
+  try {
+    const d = await Fonti.dettagli(c);
+    if (!dati.titoli.includes(t)) return dlgScelta.close();
+    t.tipo = d.tipo; // le stagioni già salvate (e le spunte) restano comunque
+    applicaDettagli(t, d);
+    t.fonteCercata = adesso();
+    dlgScelta.close();
+    salvaERidisegna();
+  } catch (e) {
+    box.replaceChildren(el('p', { class: 'muto' }, 'La fonte non risponde. Riprova più tardi.'));
+  }
+}
+
+formScelta.addEventListener('submit', e => { e.preventDefault(); cercaCandidati(); });
+document.getElementById('btn-chiudi-scelta').addEventListener('click', () => { ricercaN++; dlgScelta.close(); });
 
 /* ---------- Copia di sicurezza ---------- */
 
@@ -327,7 +474,12 @@ function cartella(t) {
         el('span', { class: 'badge' }, serie ? 'Serie' : 'Film'),
         (t.generi || []).map(g => el('span', { class: 'genere' }, g))),
       piattaforme(t),
+      t.descrizione ? el('p', {
+        class: 'descrizione' + (stato.aperti.has('d:' + t.id) ? ' estesa' : ''),
+        onclick: () => { const k = 'd:' + t.id; stato.aperti.has(k) ? stato.aperti.delete(k) : stato.aperti.add(k); ridisegna(); }
+      }, t.descrizione) : null,
       t.note ? el('p', { class: 'note' }, t.note) : null,
+      rigaFonte(t),
       serie && tot ? el('div', { class: 'barra', title: `${visti}/${tot} episodi` },
         el('span', { style: `width:${Math.round(visti / tot * 100)}%` })) : null,
       el('div', { class: 'azioni' },
@@ -355,10 +507,25 @@ function copertina(t) {
   return el('div', { class: 'copertina segnaposto', 'aria-hidden': 'true' }, iniziali);
 }
 
-function piattaforme(t) {
-  if (vuoto(t.piattaforme)) {
-    return el('p', { class: 'piattaforme muto' }, 'Dove vederlo: in arrivo');
+// Credito alla fonte (richiesto dai termini) e tasto per cambiare risultato.
+function rigaFonte(t) {
+  if (!fontiAttive()) return null;
+  if (t.fonte) {
+    const nome = t.link && /^https?:\/\//.test(t.link) && t.fonte.campi.includes('link')
+      ? el('a', { href: t.link, target: '_blank', rel: 'noopener noreferrer' }, t.fonte.nome)
+      : el('span', {}, t.fonte.nome);
+    return el('p', { class: 'fonte' }, 'Dati: ', nome, ' · ',
+      el('button', { class: 'btn-link piccolo', onclick: () => apriScelta(t) }, 'Non è questo? Cambia'));
   }
+  if (t.fonteCercata) {
+    return el('p', { class: 'fonte' }, 'Nessun dettaglio trovato · ',
+      el('button', { class: 'btn-link piccolo', onclick: () => apriScelta(t) }, 'Cerca'));
+  }
+  return null;
+}
+
+function piattaforme(t) {
+  if (vuoto(t.piattaforme)) return null;
   return el('p', { class: 'piattaforme' }, t.piattaforme.map(p => {
     const nome = p.link && /^https?:\/\//.test(p.link)
       ? el('a', { href: p.link, target: '_blank', rel: 'noopener noreferrer' }, p.nome)
@@ -370,6 +537,7 @@ function piattaforme(t) {
 
 function episodi(t) {
   return el('div', { class: 'episodi' }, t.stagioni.map((s, si) => {
+    if (!s.episodi.length) return null;
     const visti = s.episodi.filter(Boolean).length;
     return el('div', { class: 'stagione' },
       el('div', { class: 'stagione-testa' },
@@ -387,8 +555,17 @@ document.getElementById('cerca').addEventListener('input', e => { stato.cerca = 
 
 /* ---------- Avvio ---------- */
 
+document.getElementById('versione').textContent = 'v' + VERSIONE_APP;
+if (fontiAttive()) {
+  document.getElementById('crediti').replaceChildren('Copertine e dati: ',
+    ...Fonti.crediti.flatMap((c, i) => [i ? ' e ' : '',
+      el('a', { href: c.link, target: '_blank', rel: 'noopener noreferrer' }, c.nome), ` (${c.cosa})`]),
+    ', licenza CC BY-SA.');
+}
+
 if (dati.titoli.some(t => inScheda(t, 'guardando'))) stato.scheda = 'guardando';
 ridisegna();
+arricchisciTutti();
 
 if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
 if ('serviceWorker' in navigator) {

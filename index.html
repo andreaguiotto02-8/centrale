@@ -73,7 +73,7 @@ details.prj[open] summary{margin-bottom:8px}
 <nav><button id="t0">Generale</button><button id="t1">Progetti</button><button id="t2">Impostazioni</button></nav>
 
 <script>
-const VERSIONE='1.5.0';
+const VERSIONE='1.5.1';
 const VAPID_PUB='BOIfocWHaJA493Tvdz_0UhBcHXNrXdMZsYifqY-I--NE7Uf43nd5FfDTxAbTLnAcTxLY70YFsMK7McqT29o5xqM';
 const REPO='andreaguiotto02-8/centrale-data';
 const FILE='stato.json';
@@ -243,7 +243,7 @@ function mostra(){
   });
   const at=$('attiva');if(at)at.onclick=attivaNotifiche;
   const ck=$('chiave');if(ck)ck.onclick=e=>{e.preventDefault();schermataChiave();};
-  $('agg').textContent=d.aggiornato?'Aggiornata '+quando(d.aggiornato):'Mai aggiornata';
+  $('agg').textContent=(d.letto||d.aggiornato)?'Aggiornata '+quando(d.letto||d.aggiornato)+(d.cuore?' · Lenovo attivo '+quando(d.cuore):''):'Mai aggiornata';
 }
 [0,1,2].forEach(i=>{$('t'+i).onclick=()=>{TAB=i;mostra();window.scrollTo(0,0)}});
 
@@ -268,6 +268,12 @@ async function carica(){
         if(o.pc&&typeof o.pc.lavoro==='boolean')d.pc=o.pc;
         if(o.aggiornato&&(!d.aggiornato||new Date(o.aggiornato)>new Date(d.aggiornato)))d.aggiornato=o.aggiornato;}
     }catch(e){}
+    try{
+      const rc=await fetch(`https://api.github.com/repos/${REPO}/contents/cuore.json?t=${Date.now()}`,{
+        headers:{'Authorization':'Bearer '+chiave,'Accept':'application/vnd.github.raw+json'},cache:'no-store'});
+      if(rc.ok){const c=JSON.parse(await rc.text());if(c&&c.il)d.cuore=c.il;}
+    }catch(e){}
+    d.letto=new Date().toISOString();
     salva(LS_DATI,JSON.stringify(d));
     disegna(d,false);
   }catch(e){

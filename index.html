@@ -36,6 +36,7 @@ main{padding:4px 18px;display:grid;gap:10px}
 nav{position:fixed;left:0;right:0;bottom:0;display:flex;background:#12151d;border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom);z-index:5}
 nav button{flex:1;border:0;border-radius:0;background:none;color:var(--mut);padding:14px 4px;font-size:15px}
 nav button.on{color:var(--acc);font-weight:600}
+.ctx{color:var(--mut);margin:6px 0}.qimg{max-width:100%;border-radius:10px;margin:8px 0;display:block}
 body{padding-bottom:calc(80px + env(safe-area-inset-bottom))}
 .pc{border-width:2px;text-align:center;padding:20px 16px}
 .pc.si{border-color:var(--warn)}.pc.no{border-color:var(--ok)}
@@ -70,10 +71,10 @@ details.prj[open] summary{margin-bottom:8px}
   <button id="ref" class="p">Aggiorna</button>
 </header>
 <div id="app"></div>
-<nav><button id="t0">Generale</button><button id="t1">Progetti</button><button id="t2">Impostazioni</button></nav>
+<nav><button id="t0">Generale</button><button id="t3">Domande</button><button id="t1">Progetti</button><button id="t2">Impostazioni</button></nav>
 
 <script>
-const VERSIONE='1.5.1';
+const VERSIONE='1.6.0';
 const VAPID_PUB='BOIfocWHaJA493Tvdz_0UhBcHXNrXdMZsYifqY-I--NE7Uf43nd5FfDTxAbTLnAcTxLY70YFsMK7McqT29o5xqM';
 const REPO='andreaguiotto02-8/centrale-data';
 const FILE='stato.json';
@@ -161,7 +162,7 @@ function domandaHtml(d,q){
   const ris=risposteLocali();
   if(ris[q.id])return '<div class="card dom"><h2>'+esc(nomeProg(d,q.progetto)||'Domanda')+'</h2><p>'+esc(q.testo)+'</p><div class="ok2">Risposta inviata: '+esc(ris[q.id])+'</div></div>';
   const opz=(q.opzioni&&q.opzioni.length)?q.opzioni:['Sì','No'];
-  return '<div class="card dom" data-q="'+esc(q.id)+'"><h2>'+esc(nomeProg(d,q.progetto)||'Domanda')+'</h2><p>'+esc(q.testo)+'</p>'
+  return '<div class="card dom" data-q="'+esc(q.id)+'"><h2>'+esc(nomeProg(d,q.progetto)||'Domanda')+'</h2>'+(q.contesto?'<p class="ctx">'+esc(q.contesto)+'</p>':'')+(q.immagine?'<img class="qimg" data-img="'+esc(q.immagine)+'" alt="">':'')+'<p><b>'+esc(q.testo)+'</b></p>'
     +'<div class="opz">'+opz.map(o=>'<button class="p" data-r="'+esc(o)+'">'+esc(o)+'</button>').join('')+'</div>'
     +'<div class="tx"><input type="text" placeholder="Scrivi una risposta"><button data-t="1">Invia</button></div><div class="ok2" style="color:var(--mut)"></div></div>';
 }
@@ -184,7 +185,8 @@ let DATI=null,OFF=false,TAB=0;
 function disegna(d,offline){DATI=d;OFF=offline;mostra();}
 function mostra(){
   const d=DATI;if(!d)return;
-  [0,1,2].forEach(i=>$('t'+i).className=i===TAB?'on':'');
+  [0,1,2,3].forEach(i=>$('t'+i).className=i===TAB?'on':'');
+  const nDom=(d.domande||[]).filter(q=>!risposteLocali()[q.id]).length;$('t3').textContent=nDom?'Domande ('+nDom+')':'Domande';
   const prj=(d.progetti&&d.progetti.length)?d.progetti:(d.sistemi||[]).map(x=>({id:x.id,nome:x.nome,stato:x.stato,aggiornato:x.aggiornato,dove:x.rapporto?[x.rapporto]:[],prossimo:'',tu:[]}));
   const n={ok:0,warn:0,idle:0};prj.forEach(x=>{n[x.stato]=(n[x.stato]||0)+1});
   let h='';
@@ -198,7 +200,8 @@ function mostra(){
     else if(pc&&pc.lavoro===false)h+='<div class="card pc no"><div class="big">🟢 Puoi spegnere il PC</div><p>'+esc(pc.nota||'Nessun lavoro da fare.')+'</p></div>';
     else h+='<div class="card pc"><div class="big">PC: stato sconosciuto</div><p>Aspetta il prossimo controllo.</p></div>';
     const dom=(d.domande||[]);
-    if(dom.length)h+=dom.map(q=>domandaHtml(d,q)).join('');
+    const nuove=dom.filter(q=>!risposteLocali()[q.id]);
+    if(nuove.length)h+='<div class="card dom"><h2>Hai '+nuove.length+(nuove.length>1?' domande':' domanda')+'</h2><p>Rispondi quando puoi: il lavoro non si ferma ad aspettarti.</p><div class="opz"><button class="p" id="vaiDom">Vai alle domande</button></div></div>';
     const dafare=d.daFare||[];
     if(dafare.length)h+='<div class="card todo"><h2>Da fare per te</h2>'+dafare.map((t,i)=>`<p>${i+1}. ${esc(t)}</p>`).join('')+'</div>';
     const tuP=[];prj.forEach(x=>(x.tu||[]).forEach(t=>tuP.push(x.nome+': '+t)));
@@ -212,6 +215,12 @@ function mostra(){
         +((rp.scelte||[]).length?'<p style="margin-top:10px;font-weight:600">Scelte per te</p>'+(rp.scelte||[]).map((t,i)=>'<p>'+(i+1)+'. '+esc(t)+'</p>').join(''):'')+'</div>';
     }
     h+='</main>';
+  }else if(TAB===3){
+    const dq=(d.domande||[]).filter(q=>!risposteLocali()[q.id]);
+    h+='<main>';
+    if(!dq.length)h+='<div class="card"><h2>Nessuna domanda</h2><p>Tutto a posto: non devi rispondere a niente.</p></div>';
+    else h+=dq.map(q=>domandaHtml(d,q)).join('');
+    h+='</main>';
   }else if(TAB===1){
     h+='<main>';
     prj.forEach(x=>{
@@ -223,7 +232,6 @@ function mostra(){
       if((x.dove||[]).length)h+='<div class="lab">Dove siamo</div>'+x.dove.map(t=>'<p>'+esc(t)+'</p>').join('');
       if(x.prossimo)h+='<div class="lab">Prossimo passo</div><p>'+esc(x.prossimo)+'</p>';
       if((x.tu||[]).length)h+='<div class="lab">Tocca a te</div><div class="tu">'+x.tu.map(t=>'<p>'+esc(t)+'</p>').join('')+'</div>';
-      if(qs.length)h+='<div class="lab">Domande per te</div>'+qs.map(q=>domandaHtml(d,q)).join('');
       if(mie.length)h+='<div class="lab">Ultimi lavori</div>'+mie.slice(0,5).map(l=>lavoroHtml(d,l,false)).join('');
       if(x.aggiornato)h+='<div class="when">Aggiornato '+quando(x.aggiornato)+'</div>';
       h+='</details>';
@@ -241,11 +249,13 @@ function mostra(){
     const tb=box.querySelector('button[data-t]'),inp=box.querySelector('input');
     if(tb)tb.onclick=()=>{const v=inp.value.trim();if(v)inviaRisposta(id,v,box)};
   });
+  const vd=$('vaiDom');if(vd)vd.onclick=()=>{TAB=3;mostra();window.scrollTo(0,0)};
+  document.querySelectorAll('img[data-img]').forEach(async im=>{try{const k=leggi(LS_KEY);const r=await fetch('https://api.github.com/repos/'+REPO+'/contents/'+im.getAttribute('data-img'),{headers:{'Authorization':'Bearer '+k,'Accept':'application/vnd.github.raw+json'}});if(r.ok){im.src=URL.createObjectURL(await r.blob());}}catch(e){}});
   const at=$('attiva');if(at)at.onclick=attivaNotifiche;
   const ck=$('chiave');if(ck)ck.onclick=e=>{e.preventDefault();schermataChiave();};
   $('agg').textContent=(d.letto||d.aggiornato)?'Aggiornata '+quando(d.letto||d.aggiornato)+(d.cuore?' · Lenovo attivo '+quando(d.cuore):''):'Mai aggiornata';
 }
-[0,1,2].forEach(i=>{$('t'+i).onclick=()=>{TAB=i;mostra();window.scrollTo(0,0)}});
+[0,1,2,3].forEach(i=>{$('t'+i).onclick=()=>{TAB=i;mostra();window.scrollTo(0,0)}});
 
 async function carica(){
   const chiave=leggi(LS_KEY);

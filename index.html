@@ -74,7 +74,7 @@ details.prj[open] summary{margin-bottom:8px}
 <nav><button id="t0">Generale</button><button id="t3">Domande</button><button id="t4">Da fare tu</button><button id="t1">Progetti</button><button id="t2">Impostazioni</button></nav>
 
 <script>
-const VERSIONE='1.11.0';
+const VERSIONE='1.12.0';
 const VAPID_PUB='BOIfocWHaJA493Tvdz_0UhBcHXNrXdMZsYifqY-I--NE7Uf43nd5FfDTxAbTLnAcTxLY70YFsMK7McqT29o5xqM';
 const REPO='andreaguiotto02-8/centrale-data';
 const FILE='stato.json';
@@ -232,7 +232,13 @@ function mostra(){
       +(v.controlla?'<p><b>Cosa controllare:</b> '+esc(v.controlla)+'</p>':'')
       +'<div class="opz">'+(v.link?'<a class="p" href="'+esc(v.link)+'" target="_blank" rel="noopener" style="text-decoration:none;display:inline-block;padding:10px 14px;border-radius:10px">Apri / scarica</a>':'')
       +'<button data-f="'+esc(v.id)+'">'+'Fatto'+'</button></div></details>';
-    h+=da.map(v=>card(v,false)).join('');
+    const gr=v=>{const t=(v.dove||'');return /MSI/i.test(t)?'🖥️ Sul PC MSI':/Lenovo/i.test(t)?'💻 Sul Lenovo':'📱 Sul telefono';};
+    const ordine=['📱 Sul telefono','💻 Sul Lenovo','🖥️ Sul PC MSI'];
+    ordine.forEach(g=>{
+      const l=da.filter(v=>gr(v)===g);
+      if(!l.length)return;
+      h+='<details class="card" open><summary style="cursor:pointer;font-weight:700;font-size:17px">'+g+' <span class="ctx">('+l.length+')</span></summary>'+l.map(v=>card(v,false)).join('')+'</details>';
+    });
     h+='</main>';
   }else if(TAB===1){
     h+='<main>';

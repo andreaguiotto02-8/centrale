@@ -74,7 +74,7 @@ details.prj[open] summary{margin-bottom:8px}
 <nav><button id="t0">Generale</button><button id="t3">Domande</button><button id="t4">Da fare tu</button><button id="t1">Progetti</button><button id="t2">Impostazioni</button></nav>
 
 <script>
-const VERSIONE='1.13.0';
+const VERSIONE='1.14.0';
 const VAPID_PUB='BOIfocWHaJA493Tvdz_0UhBcHXNrXdMZsYifqY-I--NE7Uf43nd5FfDTxAbTLnAcTxLY70YFsMK7McqT29o5xqM';
 const REPO='andreaguiotto02-8/centrale-data';
 const FILE='stato.json';
@@ -166,6 +166,16 @@ function domandaHtml(d,q){
   return '<div class="card dom" data-q="'+esc(q.id)+'"><h2>'+esc(nomeProg(d,q.progetto)||'Domanda')+'</h2>'+(q.contesto?'<p class="ctx">'+esc(q.contesto)+'</p>':'')+(q.immagine?'<img class="qimg" data-img="'+esc(q.immagine)+'" alt="">':'')+'<p><b>'+esc(q.testo)+'</b></p>'
     +'<div class="opz">'+opz.map(o=>'<button class="p" data-r="'+esc(o)+'">'+esc(o)+'</button>').join('')+'</div>'
     +'<div class="tx"><input type="text" placeholder="Scrivi una risposta"><button data-t="1">Invia</button></div><div class="ok2" style="color:var(--mut)"></div></div>';
+}
+async function segnalaFatto(id,fatto){
+  try{
+    const chiave=leggi(LS_KEY);if(!chiave)return;
+    const url='https://api.github.com/repos/'+REPO+'/contents/fatti-otto/'+encodeURIComponent(id)+'.json';
+    const H={'Authorization':'Bearer '+chiave,'Accept':'application/vnd.github+json'};
+    const body={message:'Otto: '+(fatto?'fatto ':'da rifare ')+id,content:toB64(JSON.stringify({id:id,fatto:fatto,il:new Date().toISOString()},null,1))};
+    const g=await fetch(url+'?t='+Date.now(),{headers:H,cache:'no-store'});if(g.ok)body.sha=(await g.json()).sha;
+    await fetch(url,{method:'PUT',headers:H,body:JSON.stringify(body)});
+  }catch(e){}
 }
 async function inviaRisposta(id,testo,box){
   const msg=m=>{const e=box&&box.querySelector('.ok2');if(e)e.textContent=m};
@@ -275,7 +285,7 @@ function mostra(){
     const tb=box.querySelector('button[data-t]'),inp=box.querySelector('input');
     if(tb)tb.onclick=()=>{const v=inp.value.trim();if(v)inviaRisposta(id,v,box)};
   });
-  document.querySelectorAll('button[data-f]').forEach(b=>b.onclick=()=>{const r=fattiLocali(),id=b.getAttribute('data-f');if(r[id])delete r[id];else r[id]=1;salva('centrale_fatti',JSON.stringify(r));mostra()});
+  document.querySelectorAll('button[data-f]').forEach(b=>b.onclick=()=>{const r=fattiLocali(),id=b.getAttribute('data-f');if(r[id])delete r[id];else r[id]=1;salva('centrale_fatti',JSON.stringify(r));segnalaFatto(id,!!r[id]);mostra()});
   const vf=$('vaiFt');if(vf)vf.onclick=()=>{TAB=4;mostra();window.scrollTo(0,0)};
   const vd=$('vaiDom');if(vd)vd.onclick=()=>{TAB=3;mostra();window.scrollTo(0,0)};
   document.querySelectorAll('img[data-img]').forEach(async im=>{try{const k=leggi(LS_KEY);const r=await fetch('https://api.github.com/repos/'+REPO+'/contents/'+im.getAttribute('data-img'),{headers:{'Authorization':'Bearer '+k,'Accept':'application/vnd.github.raw+json'}});if(r.ok){im.src=URL.createObjectURL(await r.blob());}}catch(e){}});

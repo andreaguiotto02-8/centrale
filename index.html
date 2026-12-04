@@ -74,7 +74,7 @@ details.prj[open] summary{margin-bottom:8px}
 <nav><button id="t0">Generale</button><button id="t3">Domande</button><button id="t4">Da fare tu</button><button id="t1">Progetti</button><button id="t2">Impostazioni</button></nav>
 
 <script>
-const VERSIONE='1.14.0';
+const VERSIONE='1.14.1';
 const VAPID_PUB='BOIfocWHaJA493Tvdz_0UhBcHXNrXdMZsYifqY-I--NE7Uf43nd5FfDTxAbTLnAcTxLY70YFsMK7McqT29o5xqM';
 const REPO='andreaguiotto02-8/centrale-data';
 const FILE='stato.json';
@@ -119,7 +119,7 @@ function notifCard(){
   const t=!sup?'Questo telefono non supporta le notifiche (su iPhone installa prima l\'app dalla schermata Home).':on?'Attive su questo telefono.':Notification.permission==='denied'?'Le notifiche sono bloccate: sbloccale dalle impostazioni del telefono per questo sito.':'Ti avviso quando ci sono lavori, problemi o cose da fare.';
   return '<div class="card"><h2>Notifiche</h2><p id="nt">'+t+'</p>'+(sup?'<button class="'+(on?'':'p')+'" id="attiva">'+(on?'Riattiva su questo telefono':'Attiva notifiche')+'</button>':'')+'</div>';
 }
-async function attivaNotifiche(){
+async function attivaNotifiche(silenzioso){
   const nt=$('nt');const msg=m=>{if(nt)nt.textContent=m};
   try{
     const chiave=leggi(LS_KEY);if(!chiave){msg('Prima inserisci la chiave di accesso.');return}
@@ -143,10 +143,21 @@ async function attivaNotifiche(){
     const w=await fetch(url,{method:'PUT',headers:H,body:JSON.stringify(body)});
     if(!w.ok){msg(w.status===403||w.status===404?'La chiave non può scrivere. Nella chiave su GitHub metti "Contents" su "Read and write" e riprova.':'Non sono riuscito ad attivarle (errore '+w.status+').');return}
     salva('centrale_notif','1');
-    try{await reg.showNotification('Centrale',{body:'Notifiche attive. Ti avviso quando serve.',icon:'icons/icon-192.png'})}catch(e){}
+    salva('centrale_notif_t',String(Date.now()));if(!silenzioso){try{await reg.showNotification('Centrale',{body:'Notifiche attive. Ti avviso quando serve.',icon:'icons/icon-192.png'})}catch(e){}}
     msg('Attive su questo telefono.');
   }catch(e){msg('Non sono riuscito ad attivarle: '+(e&&e.message||'errore')+'. Riprova.')}
 }
+
+// Rinnovo automatico: il telefono a volte scade l'iscrizione alle notifiche senza dirlo (errore 410). Si rinnova da sola ogni 2 giorni.
+function rinnovaNotifiche(){
+  try{
+    if(!('Notification' in window&&'serviceWorker' in navigator&&'PushManager' in window))return;
+    if(Notification.permission!=='granted'||!leggi('centrale_notif')||!leggi(LS_KEY))return;
+    const t=Number(leggi('centrale_notif_t')||0);
+    if(Date.now()-t>2*24*3600*1000)attivaNotifiche(true);
+  }catch(e){}
+}
+setTimeout(rinnovaNotifiche,4000);
 
 function nomeProg(d,id){const p=(d.progetti||[]).find(x=>x.id===id);return p?p.nome:(id||'')}
 function dotLavoro(st){return st==='fatto'?'ok':st==='problema'?'bad':st==='corso'?'run':'idle'}
@@ -289,7 +300,7 @@ function mostra(){
   const vf=$('vaiFt');if(vf)vf.onclick=()=>{TAB=4;mostra();window.scrollTo(0,0)};
   const vd=$('vaiDom');if(vd)vd.onclick=()=>{TAB=3;mostra();window.scrollTo(0,0)};
   document.querySelectorAll('img[data-img]').forEach(async im=>{try{const k=leggi(LS_KEY);const r=await fetch('https://api.github.com/repos/'+REPO+'/contents/'+im.getAttribute('data-img'),{headers:{'Authorization':'Bearer '+k,'Accept':'application/vnd.github.raw+json'}});if(r.ok){im.src=URL.createObjectURL(await r.blob());}}catch(e){}});
-  const at=$('attiva');if(at)at.onclick=attivaNotifiche;
+  const at=$('attiva');if(at)at.onclick=()=>attivaNotifiche();
   const ck=$('chiave');if(ck)ck.onclick=e=>{e.preventDefault();schermataChiave();};
   $('agg').textContent=(d.letto||d.aggiornato)?'Aggiornata '+quando(d.letto||d.aggiornato)+(d.cuore?' · Lenovo attivo '+quando(d.cuore):''):'Mai aggiornata';
 }

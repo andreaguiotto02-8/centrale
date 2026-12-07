@@ -39,6 +39,7 @@ nav button.on{color:var(--acc);font-weight:600}
 .ctx{color:var(--mut);margin:6px 0}.qimg{max-width:100%;border-radius:10px;margin:8px 0;display:block}
 body{padding-bottom:calc(80px + env(safe-area-inset-bottom))}
 .pc{border-width:2px;text-align:center;padding:20px 16px}
+.pc.ko{border-color:var(--bad)}.pc.ko .big{color:var(--bad)}
 .pc.si{border-color:var(--warn)}.pc.no{border-color:var(--ok)}
 .pc .big{font-size:22px;font-weight:700;margin:4px 0}
 .pc.si .big{color:var(--warn)}.pc.no .big{color:var(--ok)}
@@ -74,7 +75,7 @@ details.prj[open] summary{margin-bottom:8px}
 <nav><button id="t0">Generale</button><button id="t3">Domande</button><button id="t4">Da fare tu</button><button id="t1">Progetti</button><button id="t2">Impostazioni</button></nav>
 
 <script>
-const VERSIONE='1.14.1';
+const VERSIONE='1.15.0';
 const VAPID_PUB='BOIfocWHaJA493Tvdz_0UhBcHXNrXdMZsYifqY-I--NE7Uf43nd5FfDTxAbTLnAcTxLY70YFsMK7McqT29o5xqM';
 const REPO='andreaguiotto02-8/centrale-data';
 const FILE='stato.json';
@@ -204,7 +205,15 @@ async function inviaRisposta(id,testo,box){
 }
 
 let DATI=null,OFF=false,TAB=0;
-function disegna(d,offline){DATI=d;OFF=offline;mostra();}
+// fermo = nessun segnale da oltre 60 minuti, solo 7-23 (di notte puo essere spento)
+function lenovoFermo(d){
+  if(!d.cuore||!d.letto)return false;
+  const ora=new Date(d.letto),eta=(ora-new Date(d.cuore))/60000,h=ora.getHours();
+  return h>=7&&h<23&&Math.min(eta,(h-7)*60+ora.getMinutes())>60;
+}
+// promemoria con data: si vedono solo dal giorno "dal"
+function maturi(v){const n=new Date(),p=x=>String(x).padStart(2,'0');const oggi=n.getFullYear()+'-'+p(n.getMonth()+1)+'-'+p(n.getDate());return v.filter(x=>!x.dal||x.dal<=oggi);}
+function disegna(d,offline){d.dafare=maturi(d.dafare||[]);DATI=d;OFF=offline;mostra();}
 function mostra(){
   const d=DATI;if(!d)return;
   [0,1,2,3,4].forEach(i=>$('t'+i).className=i===TAB?'on':'');
@@ -216,7 +225,8 @@ function mostra(){
   if(TAB===0){
     h+='<main>';
     const pc=d.pc||null;
-    if(pc&&pc.lavoro===true)h+='<div class="card pc si"><div class="big">🔴 Tieni il PC acceso</div><p>'+esc(pc.nota||'Ci sono lavori da fare.')+'</p></div>';
+    if(!OFF&&lenovoFermo(d))h+='<div class="card pc ko"><div class="big">⚠️ Il Lenovo non risponde</div><p>Ultimo segnale '+quando(d.cuore)+'. Controlla che sia acceso e collegato a internet.</p></div>';
+    else if(pc&&pc.lavoro===true)h+='<div class="card pc si"><div class="big">🔴 Tieni il PC acceso</div><p>'+esc(pc.nota||'Ci sono lavori da fare.')+'</p></div>';
     else if(pc&&pc.lavoro===false)h+='<div class="card pc no"><div class="big">🟢 Puoi spegnere il PC</div><p>'+esc(pc.nota||'Nessun lavoro da fare.')+'</p></div>';
     else h+='<div class="card pc"><div class="big">PC: stato sconosciuto</div><p>Aspetta il prossimo controllo.</p></div>';
     const dom=(d.domande||[]);

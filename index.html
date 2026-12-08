@@ -74,12 +74,18 @@ details.det summary{cursor:pointer;font-size:13px;color:var(--mut)}
 .riga{font-size:19px;font-weight:700;padding:4px 2px;color:var(--ok)}.riga.si{color:var(--bad)}
 details.sez>summary{cursor:pointer;font-weight:700;font-size:17px}
 details.sez>summary .n{color:var(--mut);font-weight:400}
-details.voce{border-top:1px solid var(--line);margin-top:10px;padding-top:10px}
-details.voce>summary{display:flex;gap:10px;align-items:baseline;cursor:pointer;list-style:none;padding:2px 0}
-details.voce>summary::-webkit-details-marker{display:none}
-details.voce>summary .t{flex:1;font-weight:600}
-details.voce>summary .m{color:var(--mut);font-size:13px;white-space:nowrap}
-details.voce .opz{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+.voce{border-top:1px solid var(--line);margin-top:10px;padding-top:10px}
+.com{margin-top:8px}
+.com button.c{font-size:13px;padding:6px 10px;color:var(--mut)}
+.com .tx{display:flex;gap:8px;align-items:flex-end}
+.com textarea{flex:1;min-width:0;font:inherit;color:var(--tx);background:#0f1117;border:1px solid var(--line);border-radius:12px;padding:10px;resize:none;overflow:hidden;field-sizing:content}
+.com .st,.storico .st{font-size:14px;color:var(--mut);margin-bottom:6px;white-space:pre-line}
+.st b{color:var(--acc)}.st b.risolto{color:var(--ok)}
+.voce>details>summary{display:flex;gap:10px;align-items:baseline;cursor:pointer;list-style:none;padding:2px 0}
+.voce>details>summary::-webkit-details-marker{display:none}
+.voce>details>summary .t{flex:1;font-weight:600}
+.voce>details>summary .m{color:var(--mut);font-size:13px;white-space:nowrap}
+.voce .opz{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
 
 </style>
 </head>
@@ -93,7 +99,7 @@ details.voce .opz{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
 <nav><button id="t0">Generale</button><button id="t3">Domande</button><button id="t4">Da fare tu</button><button id="t1">Progetti</button><button id="t2">Impostazioni</button></nav>
 
 <script>
-const VERSIONE='1.19.0';
+const VERSIONE='1.20.0';
 const VAPID_PUB='BOIfocWHaJA493Tvdz_0UhBcHXNrXdMZsYifqY-I--NE7Uf43nd5FfDTxAbTLnAcTxLY70YFsMK7McqT29o5xqM';
 const REPO='andreaguiotto02-8/centrale-data';
 const FILE='stato.json';
@@ -255,14 +261,10 @@ async function segnalaFatto(id,fatto){
 }
 async function inviaRisposta(id,testo,box){
   const msg=m=>{const e=box&&box.querySelector('.ok2');if(e)e.textContent=m};
-  const chiave=leggi(LS_KEY);if(!chiave){msg('Manca la chiave di accesso.');return}
+  if(!leggi(LS_KEY)){msg('Manca la chiave di accesso.');return}
   msg('Invio…');
   try{
-    const url='https://api.github.com/repos/'+REPO+'/contents/risposte/'+encodeURIComponent(id)+'.json';
-    const H={'Authorization':'Bearer '+chiave,'Accept':'application/vnd.github+json'};
-    const body={message:'Risposta di Otto',content:toB64(JSON.stringify({id:id,risposta:testo,il:new Date().toISOString()},null,1))};
-    let w=await fetch(url,{method:'PUT',headers:H,body:JSON.stringify(body)});
-    if(w.status===422){const g=await fetch(url+'?t='+Date.now(),{headers:H,cache:'no-store'});if(g.ok){body.sha=(await g.json()).sha;w=await fetch(url,{method:'PUT',headers:H,body:JSON.stringify(body)})}}
+    const w=await scriviRisposta(id,{id:id,risposta:testo,il:new Date().toISOString()},'Risposta di Otto');
     if(!w.ok){msg('Non sono riuscito a inviarla (errore '+w.status+'). Riprova.');return}
     const r=risposteLocali();r[id]=testo;salva('centrale_risposte',JSON.stringify(r));mostra();
   }catch(e){msg('Non sono riuscito a inviarla. Controlla la connessione.')}
@@ -296,13 +298,58 @@ function tempoDi(v){
 }
 function iconaDi(v){const t=v.dove||'';return /MSI/i.test(t)?'🖥️':/Lenovo/i.test(t)?'💻':'📱'}
 function fraseUrgenti(n){return n?'Hai '+n+(n>1?' cose urgenti':' cosa urgente'):'Niente di urgente'}
+// Commenti liberi: si salvano in risposte/ (come le risposte alle domande), il Regista risponde in officina.json.
+const STATI={inviato:'Inviato',letto:'Letto',lavorazione:'In lavorazione',risolto:'Risolto'};
+const SCRIVI={},BOZZE={};
+function commentiLocali(){try{return JSON.parse(leggi('centrale_commenti')||'{}')}catch(e){return {}}}
+function commenti(){
+  const server=(DATI&&DATI.commenti||[]).filter(Boolean),noti=new Set(server.map(c=>c.id));
+  const miei=Object.values(commentiLocali()).filter(c=>!noti.has(c.id)).map(c=>Object.assign({stato:'inviato'},c));
+  return server.concat(miei).sort((a,b)=>new Date(a.il)-new Date(b.il));
+}
+function statoHtml(c){return '<div class="st"><b class="'+esc(c.stato)+'">'+(STATI[c.stato]||'Letto')+'</b>'+(c.risposta?' · '+esc(c.risposta):' · «'+esc(c.testo)+'»')+'</div>'}
+function comHtml(voce,titolo,progetto){
+  const ultimo=commenti().filter(c=>c.voce===voce).pop();
+  return '<div class="com" data-c="'+esc(voce)+'" data-t="'+esc(titolo)+'" data-g="'+esc(progetto||'')+'">'+(ultimo?statoHtml(ultimo):'')
+    +(SCRIVI[voce]?'<div class="tx"><textarea rows="1" maxlength="1500" placeholder="Scrivi qui">'+esc(BOZZE[voce]||'')+'</textarea><button class="p">Invia</button></div><div class="st"></div>'
+      :'<button class="c">💬 Scrivi un commento</button>')+'</div>';
+}
+function storicoHtml(d){
+  const l=commenti().reverse();if(!l.length)return '';
+  return '<details class="card sez storico" data-p="s:commenti"><summary>💬 I tuoi commenti <span class="n">('+l.length+')</span></summary>'
+    +l.slice(0,30).map(c=>'<div class="voce"><p><b>'+esc(c.titolo)+'</b></p><p>«'+esc(c.testo)+'»</p><div class="st"><b class="'+esc(c.stato)+'">'+(STATI[c.stato]||'Letto')+'</b>'+(c.risposta?' · '+esc(c.risposta):'')+' · '+quando(c.il)+'</div></div>').join('')+'</details>';
+}
+// scrive un file in risposte/ (domande e commenti usano la stessa strada)
+async function scriviRisposta(nome,dati,messaggio){
+  const url='https://api.github.com/repos/'+REPO+'/contents/risposte/'+encodeURIComponent(nome)+'.json';
+  const H={'Authorization':'Bearer '+leggi(LS_KEY),'Accept':'application/vnd.github+json'};
+  const body={message:messaggio,content:toB64(JSON.stringify(dati,null,1))};
+  let w=await fetch(url,{method:'PUT',headers:H,body:JSON.stringify(body)});
+  if(w.status===422){const g=await fetch(url+'?t='+Date.now(),{headers:H,cache:'no-store'});if(g.ok){body.sha=(await g.json()).sha;w=await fetch(url,{method:'PUT',headers:H,body:JSON.stringify(body)})}}
+  return w;
+}
+async function inviaCommento(box){
+  const voce=box.dataset.c,testo=(BOZZE[voce]||'').trim(),b=box.querySelector('button.p');
+  const msg=m=>{box.querySelector('.tx+.st').textContent=m};
+  if(!testo)return;
+  if(!leggi(LS_KEY)){msg('Manca la chiave di accesso.');return}
+  b.disabled=true;msg('Invio…');
+  const il=new Date().toISOString(),cid='commento-'+il.replace(/\D/g,'').slice(0,14)+'-'+Math.random().toString(36).slice(2,6);
+  const dati={id:voce,commento:cid,titolo:box.dataset.t,progetto:box.dataset.g,testo:testo,il:il};
+  try{
+    const w=await scriviRisposta(cid,dati,'Commento di Otto');
+    if(!w.ok){b.disabled=false;msg('Non sono riuscito a inviarlo (errore '+w.status+'). Riprova.');return}
+    const r=commentiLocali();r[cid]={id:cid,voce:voce,titolo:dati.titolo,progetto:dati.progetto,testo:testo,il:il};salva('centrale_commenti',JSON.stringify(r));
+    delete SCRIVI[voce];delete BOZZE[voce];mostra();
+  }catch(e){b.disabled=false;msg('Non sono riuscito a inviarlo. Controlla la connessione.')}
+}
 function voceHtml(v){
-  return '<details class="voce" data-p="v:'+esc(v.id)+'"><summary><span>'+iconaDi(v)+'</span><span class="t">'+esc(titoloCorto(v))+'</span><span class="m">'+esc(tempoDi(v))+'</span></summary>'
+  return '<div class="voce"><details data-p="v:'+esc(v.id)+'"><summary><span>'+iconaDi(v)+'</span><span class="t">'+esc(titoloCorto(v))+'</span><span class="m">'+esc(tempoDi(v))+'</span></summary>'
     +(v.dove?'<p class="ctx"><b>Dove:</b> '+esc(v.dove)+'</p>':'')
     +(v.passi||[]).map((t,i)=>'<p>'+(i+1)+'. '+esc(String(t).replace(/^\d+\.\s*/,''))+'</p>').join('')
     +(v.controlla?'<p><b>Cosa controllare:</b> '+esc(v.controlla)+'</p>':'')
     +'<div class="opz">'+(v.link?'<a class="p" href="'+esc(v.link)+'" target="_blank" rel="noopener" style="text-decoration:none;display:inline-block;padding:10px 14px;border-radius:10px;background:var(--acc);color:#0b1020;font-weight:600">Apri / scarica</a>':'')
-    +'<button data-f="'+esc(v.id)+'">Fatto</button></div></details>';
+    +'<button data-f="'+esc(v.id)+'">Fatto</button></div></details>'+comHtml(v.id,titoloCorto(v),v.progetto)+'</div>';
 }
 // quello che Otto ha aperto o chiuso resta cosi quando l'app si ridisegna
 const APERTI={};
@@ -356,7 +403,7 @@ function mostra(){
       if(!l.length)return;
       h+='<details class="card sez" data-p="s:'+k+'"'+(aperta?' open':'')+'><summary>'+nome+' <span class="n">('+l.length+')</span></summary>'+l.map(voceHtml).join('')+'</details>';
     });
-    h+='</main>';
+    h+=storicoHtml(d)+'</main>';
   }else if(TAB===1){
     h+='<main>'+legendaHtml();
     prj.forEach(x=>{
@@ -377,6 +424,8 @@ function mostra(){
         if(mie.length)h+='<div class="lab">Ultimi lavori</div>'+mie.slice(0,5).map(l=>lavoroHtml(d,l,false)).join('');
         h+='</details>';
       }
+      const guasto=f==='rosso'||(mie[0]&&mie[0].stato==='problema'),chi='progetto-'+x.id;
+      if(guasto||commenti().some(c=>c.voce===chi&&c.stato!=='risolto'))h+=comHtml(chi,x.nome,x.id);
       h+='</div>';
     });
     h+='</main>';
@@ -384,8 +433,18 @@ function mostra(){
     h+='<main>'+notifCard()+'<div class="card"><h2>App</h2><p>Versione '+VERSIONE+'</p><button id="chiave">Cambia chiave</button></div></main>';
   }
   document.querySelectorAll('details[data-p]').forEach(e=>{APERTI[e.dataset.p]=e.open});
+  const a=document.activeElement,scrivevo=a&&a.tagName==='TEXTAREA'&&a.closest('[data-c]'),dove=scrivevo&&scrivevo.dataset.c;
   $('app').innerHTML=h;
   document.querySelectorAll('details[data-p]').forEach(e=>{if(e.dataset.p in APERTI)e.open=APERTI[e.dataset.p]});
+  document.querySelectorAll('[data-c]').forEach(box=>{
+    const voce=box.dataset.c,apri=box.querySelector('button.c'),t=box.querySelector('textarea');
+    if(apri)apri.onclick=()=>{SCRIVI[voce]=1;mostra();const n=[...document.querySelectorAll('[data-c]')].find(e=>e.dataset.c===voce);n.querySelector('textarea').focus()};
+    if(!t)return;
+    const alta=()=>{t.style.height='auto';t.style.height=(t.scrollHeight+2)+'px'};
+    t.oninput=()=>{BOZZE[voce]=t.value;alta()};alta();
+    box.querySelector('button.p').onclick=()=>inviaCommento(box);
+    if(voce===dove){t.focus();t.setSelectionRange(t.value.length,t.value.length)}
+  });
   document.querySelectorAll('[data-q]').forEach(box=>{
     const id=box.getAttribute('data-q');
     box.querySelectorAll('button[data-r]').forEach(b=>b.onclick=()=>inviaRisposta(id,b.getAttribute('data-r'),box));
@@ -420,6 +479,7 @@ async function carica(){
       if(ro.ok){const o=JSON.parse(await ro.text());
         if(Array.isArray(o.lavori))d.lavori=o.lavori;
         if(Array.isArray(o.domande))d.domande=o.domande;
+        if(Array.isArray(o.commenti))d.commenti=o.commenti;
         if(o.pc&&typeof o.pc.lavoro==='boolean')d.pc=o.pc;
         if(o.aggiornato&&(!d.aggiornato||new Date(o.aggiornato)>new Date(d.aggiornato)))d.aggiornato=o.aggiornato;}
     }catch(e){}

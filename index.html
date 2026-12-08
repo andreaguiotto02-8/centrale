@@ -60,14 +60,17 @@ footer{text-align:center;color:var(--mut);font-size:12px;padding:18px}
 .dom .tx{display:flex;gap:8px;margin-top:6px}
 .dom .tx input{flex:1;font:inherit;color:var(--tx);background:#0f1117;border:1px solid var(--line);border-radius:12px;padding:10px}
 .dom .ok2{color:var(--ok);font-size:14px;margin-top:6px}
-details.prj summary{list-style:none;cursor:pointer;display:flex;align-items:center;gap:10px;font-size:17px;font-weight:600}
-details.prj summary::-webkit-details-marker{display:none}
-details.prj summary .cn{margin-left:auto;font-size:12px;font-weight:400;color:var(--mut);white-space:nowrap}
-details.prj[open] summary{margin-bottom:8px}
-details.prj summary{flex-wrap:wrap}
-details.prj summary .perche{flex-basis:100%;padding-left:20px;font-size:14px;font-weight:400;color:#c9cedb}
 .perche b.cverde{color:var(--ok)}.perche b.cgiallo{color:var(--warn)}.perche b.crosso{color:var(--bad)}.perche b.cbianco{color:var(--mut)}
 .legenda p{display:flex;align-items:baseline;gap:8px;font-size:14px}
+.prj .testa{display:flex;flex-wrap:wrap;align-items:center;gap:10px;font-size:17px;font-weight:600}
+.prj .testa .cn{margin-left:auto;font-size:12px;font-weight:400;color:var(--mut);white-space:nowrap}
+.prj .testa .perche{flex-basis:100%;padding-left:20px;font-size:14px;font-weight:400;color:#c9cedb}
+.blocco{margin-top:10px;border-left:3px solid var(--idle);padding-left:10px}
+.blocco.bgiallo{border-color:var(--warn)}.blocco.brosso{border-color:var(--bad)}
+.blocco .lab:first-child{margin-top:0}
+.blocco .forte{font-size:16px;font-weight:600;color:var(--tx)}
+details.det{margin-top:10px}
+details.det summary{cursor:pointer;font-size:13px;color:var(--mut)}
 
 </style>
 </head>
@@ -81,7 +84,7 @@ details.prj summary .perche{flex-basis:100%;padding-left:20px;font-size:14px;fon
 <nav><button id="t0">Generale</button><button id="t3">Domande</button><button id="t4">Da fare tu</button><button id="t1">Progetti</button><button id="t2">Impostazioni</button></nav>
 
 <script>
-const VERSIONE='1.17.0';
+const VERSIONE='1.18.0';
 const VAPID_PUB='BOIfocWHaJA493Tvdz_0UhBcHXNrXdMZsYifqY-I--NE7Uf43nd5FfDTxAbTLnAcTxLY70YFsMK7McqT29o5xqM';
 const REPO='andreaguiotto02-8/centrale-data';
 const FILE='stato.json';
@@ -184,6 +187,32 @@ const COLORI={verde:['Verde','funziona e si migliora da solo'],giallo:['Giallo',
 function faseProg(qd,stato){const f=(qd&&qd.fase)||{ok:'verde',warn:'giallo',bad:'rosso'}[stato];return COLORI[f]?f:'bianco'}
 function motivoProg(qd,f){const m=f!=='verde'&&qd&&qd.motivo;if(m)return m;const t=COLORI[f][1];return t[0].toUpperCase()+t.slice(1)+'.'}
 function legendaHtml(){return '<div class="card legenda">'+Object.keys(COLORI).map(f=>'<p><span class="dot f'+f+'"></span><span><b>'+COLORI[f][0]+'</b> = '+COLORI[f][1]+'.</span></p>').join('')+'</div>'}
+// cosa mostrare nella scheda secondo il colore
+function breve(t){
+  t=String(t||'').replace(/\([^()]*\)/g,'').split(' — ')[0].replace(/\s+/g,' ').replace(/\s+([:.,])/g,'$1').trim();
+  if(/^auto /i.test(t))return 'Controllo automatico';
+  if(/^risposta /i.test(t))return 'Applicare la tua risposta';
+  t=t.replace(/^[a-z]\d+ /i,'').split('. ')[0].replace(/[.:]$/,'');
+  if(t.length>90)t=t.slice(0,90).replace(/\s+\S*$/,'')+'…';
+  return t?t[0].toUpperCase()+t.slice(1):'';
+}
+const unici=v=>[...new Set(v.filter(Boolean))];
+const elenco=v=>v.map((t,i)=>'<p>'+(i+1)+'. '+esc(t)+'</p>').join('');
+function bloccoColore(f,qd,x,mie){
+  const q=qd||{};
+  const serve=unici([].concat(q.serve||[],x.tu||[])).filter(t=>!/^niente\b/i.test(t));
+  const coda=mie.filter(l=>l.stato==='coda').map(l=>breve(l.titolo));
+  let passi=unici(coda.concat(q.passi||[]));
+  if(f==='rosso')return '<div class="blocco brosso"><div class="lab">Il problema</div><p class="forte">'+esc(q.motivo||"C'è un problema da risolvere.")+'</p>'
+    +'<div class="lab">Cosa devi fare tu</div>'+(serve.length?elenco(serve):'<p>Niente per ora.</p>')+'</div>';
+  if(!passi.length)passi=serve;
+  if(f==='giallo'){
+    const ora=unici(mie.filter(l=>l.stato==='corso').map(l=>breve(l.titolo))).join(' · ')||q.lavoro;
+    return '<div class="blocco bgiallo"><div class="lab">Sto lavorando a:</div><p class="forte">'+esc(ora||'In questo momento nessun lavoro aperto.')+'</p>'
+      +'<div class="lab">Prossimi passi</div>'+(passi.length?elenco(passi.slice(0,5)):'<p>Nessun altro passo scritto.</p>')+'</div>';
+  }
+  return '<div class="blocco">'+(passi.length?'<div class="lab">Passi già definiti, non ancora partiti</div>'+elenco(passi.slice(0,5)):'<p class="forte">Nessun passo definito</p>')+'</div>';
+}
 // nome mostrato diverso da quello nei dati (la chiave resta la stessa)
 function rinomina(d){[...(d.progetti||[]),...(d.sistemi||[])].forEach(x=>{if(x.nome==='Sistema PC')x.nome='Sistema pulizia'})}
 function nomeProg(d,id){const p=(d.progetti||[]).find(x=>x.id===id);return p?p.nome:(id||'')}
@@ -306,26 +335,26 @@ function mostra(){
       const cn=[inCoda?inCoda+' in coda':'',qs.length?qs.length+(qs.length>1?' domande':' domanda'):''].filter(Boolean).join(' · ');
       const qd=(d.quadro&&d.quadro.progetti||{})[x.id];
       const f=faseProg(qd,x.stato);
-      h+=`<details class="card prj" data-p="${esc(x.id)}"><summary><span class="dot f${f}"></span>${esc(x.nome)}<span class="cn">${esc(cn)}</span><span class="perche"><b class="c${f}">${COLORI[f][0]}</b> · ${esc(motivoProg(qd,f))}</span></summary>`;
-      if(qd){
-        if((qd.parte||[]).length)h+='<div class="lab">Cosa ne fa parte</div>'+qd.parte.map(t=>'<p>• '+esc(t)+'</p>').join('');
-        if(qd.punto)h+='<div class="lab">A che punto siamo</div><p>'+esc(qd.punto)+'</p>';
-        if((qd.serve||[]).length)h+='<div class="lab">Cosa serve da te</div>'+qd.serve.map(t=>'<p>• '+esc(t)+'</p>').join('');
+      // intestazione sempre visibile; la frase accanto al colore serve solo a verde e grigio
+      const frase=f==='verde'||(f==='bianco'&&qd&&qd.motivo)?' · '+esc(motivoProg(qd,f)):'';
+      h+=`<div class="card prj" data-s="${esc(x.id)}"><div class="testa"><span class="dot f${f}"></span>${esc(x.nome)}<span class="cn">${esc(cn)}</span><span class="perche"><b class="c${f}">${COLORI[f][0]}</b>${frase}</span></div>`;
+      if(f!=='verde'){
+        h+=bloccoColore(f,qd,x,mie)+'<details class="det" data-p="'+esc(x.id)+'"><summary>Altri dettagli</summary>';
+        if(qd&&qd.punto)h+='<div class="lab">A che punto siamo</div><p>'+esc(qd.punto)+'</p>';
+        if(qd&&(qd.parte||[]).length)h+='<div class="lab">Cosa ne fa parte</div>'+qd.parte.map(t=>'<p>• '+esc(t)+'</p>').join('');
+        if(!qd&&(x.dove||[]).length)h+='<div class="lab">Dove siamo</div>'+x.dove.map(t=>'<p>'+esc(t)+'</p>').join('');
+        if(mie.length)h+='<div class="lab">Ultimi lavori</div>'+mie.slice(0,5).map(l=>lavoroHtml(d,l,false)).join('');
+        h+='</details>';
       }
-      if((x.dove||[]).length)h+='<div class="lab">Dove siamo</div>'+x.dove.map(t=>'<p>'+esc(t)+'</p>').join('');
-      if(x.prossimo)h+='<div class="lab">Prossimo passo</div><p>'+esc(x.prossimo)+'</p>';
-      if((x.tu||[]).length)h+='<div class="lab">Tocca a te</div><div class="tu">'+x.tu.map(t=>'<p>'+esc(t)+'</p>').join('')+'</div>';
-      if(mie.length)h+='<div class="lab">Ultimi lavori</div>'+mie.slice(0,5).map(l=>lavoroHtml(d,l,false)).join('');
-      if(x.aggiornato)h+='<div class="when">Aggiornato '+quando(x.aggiornato)+'</div>';
-      h+='</details>';
+      h+='</div>';
     });
     h+='</main>';
   }else{
     h+='<main>'+notifCard()+'<div class="card"><h2>App</h2><p>Versione '+VERSIONE+'</p><button id="chiave">Cambia chiave</button></div></main>';
   }
-  const aperti=[...document.querySelectorAll('details.prj[open]')].map(e=>e.dataset.p);
+  const aperti=[...document.querySelectorAll('details.det[open]')].map(e=>e.dataset.p);
   $('app').innerHTML=h;
-  document.querySelectorAll('details.prj').forEach(e=>{if(aperti.includes(e.dataset.p))e.open=true});
+  document.querySelectorAll('details.det').forEach(e=>{if(aperti.includes(e.dataset.p))e.open=true});
   document.querySelectorAll('[data-q]').forEach(box=>{
     const id=box.getAttribute('data-q');
     box.querySelectorAll('button[data-r]').forEach(b=>b.onclick=()=>inviaRisposta(id,b.getAttribute('data-r'),box));

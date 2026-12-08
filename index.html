@@ -71,6 +71,15 @@ footer{text-align:center;color:var(--mut);font-size:12px;padding:18px}
 .blocco .forte{font-size:16px;font-weight:600;color:var(--tx)}
 details.det{margin-top:10px}
 details.det summary{cursor:pointer;font-size:13px;color:var(--mut)}
+.riga{font-size:19px;font-weight:700;padding:4px 2px;color:var(--ok)}.riga.si{color:var(--bad)}
+details.sez>summary{cursor:pointer;font-weight:700;font-size:17px}
+details.sez>summary .n{color:var(--mut);font-weight:400}
+details.voce{border-top:1px solid var(--line);margin-top:10px;padding-top:10px}
+details.voce>summary{display:flex;gap:10px;align-items:baseline;cursor:pointer;list-style:none;padding:2px 0}
+details.voce>summary::-webkit-details-marker{display:none}
+details.voce>summary .t{flex:1;font-weight:600}
+details.voce>summary .m{color:var(--mut);font-size:13px;white-space:nowrap}
+details.voce .opz{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
 
 </style>
 </head>
@@ -84,7 +93,7 @@ details.det summary{cursor:pointer;font-size:13px;color:var(--mut)}
 <nav><button id="t0">Generale</button><button id="t3">Domande</button><button id="t4">Da fare tu</button><button id="t1">Progetti</button><button id="t2">Impostazioni</button></nav>
 
 <script>
-const VERSIONE='1.18.0';
+const VERSIONE='1.19.0';
 const VAPID_PUB='BOIfocWHaJA493Tvdz_0UhBcHXNrXdMZsYifqY-I--NE7Uf43nd5FfDTxAbTLnAcTxLY70YFsMK7McqT29o5xqM';
 const REPO='andreaguiotto02-8/centrale-data';
 const FILE='stato.json';
@@ -268,6 +277,35 @@ function lenovoFermo(d){
 }
 // promemoria con data: si vedono solo dal giorno "dal"
 function maturi(v){const n=new Date(),p=x=>String(x).padStart(2,'0');const oggi=n.getFullYear()+'-'+p(n.getMonth()+1)+'-'+p(n.getDate());return v.filter(x=>!x.dal||x.dal<=oggi);}
+// «Da fare tu»: sezioni di Otto, in quest'ordine; solo le prime due partono aperte
+const SEZIONI=[['urgente','🔴 Urgente',true],['problema','⚠️ Problemi',true],['non urgente','🕒 Non urgente',false],['da leggere','📖 Da leggere',false],['piu avanti','📅 Più avanti',false]];
+function sezioneDi(v){
+  const s=String(v.sezione||'').toLowerCase().replace('ù','u').replace(/_/g,' ').trim();
+  if(SEZIONI.some(x=>x[0]===s))return s;
+  if(/^rapporto-/.test(v.id||''))return 'da leggere';
+  return v.serio?'urgente':'non urgente';
+}
+function titoloCorto(v){
+  if(v.breve)return v.breve;
+  return String(v.titolo||'').replace(/^📋\s*/,'').replace(/\s*\([^()]*\)/g,'').trim();
+}
+function tempoDi(v){
+  if(v.tempo)return v.tempo;
+  const m=String(v.titolo||'').match(/(\d+)\s*minuti/i);if(m)return m[1]+' min';
+  return Math.max(2,2*(v.passi||[]).length)+' min';
+}
+function iconaDi(v){const t=v.dove||'';return /MSI/i.test(t)?'🖥️':/Lenovo/i.test(t)?'💻':'📱'}
+function fraseUrgenti(n){return n?'Hai '+n+(n>1?' cose urgenti':' cosa urgente'):'Niente di urgente'}
+function voceHtml(v){
+  return '<details class="voce" data-p="v:'+esc(v.id)+'"><summary><span>'+iconaDi(v)+'</span><span class="t">'+esc(titoloCorto(v))+'</span><span class="m">'+esc(tempoDi(v))+'</span></summary>'
+    +(v.dove?'<p class="ctx"><b>Dove:</b> '+esc(v.dove)+'</p>':'')
+    +(v.passi||[]).map((t,i)=>'<p>'+(i+1)+'. '+esc(String(t).replace(/^\d+\.\s*/,''))+'</p>').join('')
+    +(v.controlla?'<p><b>Cosa controllare:</b> '+esc(v.controlla)+'</p>':'')
+    +'<div class="opz">'+(v.link?'<a class="p" href="'+esc(v.link)+'" target="_blank" rel="noopener" style="text-decoration:none;display:inline-block;padding:10px 14px;border-radius:10px;background:var(--acc);color:#0b1020;font-weight:600">Apri / scarica</a>':'')
+    +'<button data-f="'+esc(v.id)+'">Fatto</button></div></details>';
+}
+// quello che Otto ha aperto o chiuso resta cosi quando l'app si ridisegna
+const APERTI={};
 function disegna(d,offline){d.dafare=maturi(d.dafare||[]);rinomina(d);DATI=d;OFF=offline;mostra();}
 function mostra(){
   const d=DATI;if(!d)return;
@@ -288,7 +326,8 @@ function mostra(){
     const nuove=dom.filter(q=>!risposteLocali()[q.id]);
     if(nuove.length)h+='<div class="card dom"><h2>Hai '+nuove.length+(nuove.length>1?' domande':' domanda')+'</h2><p>Rispondi quando puoi: il lavoro non si ferma ad aspettarti.</p><div class="opz"><button class="p" id="vaiDom">Vai alle domande</button></div></div>';
     const nft=(d.dafare||[]).filter(v=>!fattiLocali()[v.id]).length;
-    if(nft)h+='<div class="card todo"><h2>Hai '+nft+(nft>1?' cose':' cosa')+' da fare</h2><p>Cose da provare o da fare sul PC e sul telefono.</p><div class="opz"><button class="p" id="vaiFt">Vai a "Da fare tu"</button></div></div>';
+    const nurg=(d.dafare||[]).filter(v=>!fattiLocali()[v.id]&&sezioneDi(v)==='urgente').length;
+    if(nft)h+='<div class="card todo"><h2>'+fraseUrgenti(nurg)+'</h2><p>In tutto '+nft+(nft>1?' voci':' voce')+' in «Da fare tu».</p><div class="opz"><button class="p" id="vaiFt">Vai a "Da fare tu"</button></div></div>';
     const lavAll=(d.lavori||[]).slice().sort((a,b)=>new Date(b.fine||b.il||0)-new Date(a.fine||a.il||0));
     const prob=lavAll.filter(l=>l.stato==='problema'&&(Date.now()-new Date(l.fine||l.il||0))<6*3600*1000).slice(0,3);
     const inc=lavAll.filter(l=>l.stato==='coda'||l.stato==='corso');
@@ -309,21 +348,13 @@ function mostra(){
     else h+=dq.map(q=>domandaHtml(d,q)).join('');
     h+='</main>';
   }else if(TAB===4){
-    const fl=fattiLocali(),tutte=d.dafare||[],da=tutte.filter(v=>!fl[v.id]),fa=tutte.filter(v=>fl[v.id]);
-    h+='<main>';
-    if(!da.length)h+='<div class="card"><h2>Niente da fare</h2><p>Non devi provare né fare niente per ora.</p></div>';
-    const card=(v,fatto)=>'<details class="card todo"><summary style="cursor:pointer;font-weight:600;font-size:16px">'+(v.tipo==='app'?'📱 ':'🔧 ')+esc(v.titolo)+'</summary>'
-      +(v.dove?'<p class="ctx"><b>Dove:</b> '+esc(v.dove)+'</p>':'')
-      +((v.passi||[]).length?(v.passi||[]).map((t,i)=>'<p>'+(i+1)+'. '+esc(t)+'</p>').join(''):'')
-      +(v.controlla?'<p><b>Cosa controllare:</b> '+esc(v.controlla)+'</p>':'')
-      +'<div class="opz">'+(v.link?'<a class="p" href="'+esc(v.link)+'" target="_blank" rel="noopener" style="text-decoration:none;display:inline-block;padding:10px 14px;border-radius:10px">Apri / scarica</a>':'')
-      +'<button data-f="'+esc(v.id)+'">'+'Fatto'+'</button></div></details>';
-    const gr=v=>{const t=(v.dove||'');return /MSI/i.test(t)?'🖥️ Sul PC MSI':/Lenovo/i.test(t)?'💻 Sul Lenovo':'📱 Sul telefono';};
-    const ordine=['📱 Sul telefono','💻 Sul Lenovo','🖥️ Sul PC MSI'];
-    ordine.forEach(g=>{
-      const l=da.filter(v=>gr(v)===g);
+    const fl=fattiLocali(),da=(d.dafare||[]).filter(v=>!fl[v.id]);
+    const urg=da.filter(v=>sezioneDi(v)==='urgente').length;
+    h+='<main><div class="riga'+(urg?' si':'')+'">'+fraseUrgenti(urg)+'</div>';
+    SEZIONI.forEach(([k,nome,aperta])=>{
+      const l=da.filter(v=>sezioneDi(v)===k);
       if(!l.length)return;
-      h+='<details class="card" open><summary style="cursor:pointer;font-weight:700;font-size:17px">'+g+' <span class="ctx">('+l.length+')</span></summary>'+l.map(v=>card(v,false)).join('')+'</details>';
+      h+='<details class="card sez" data-p="s:'+k+'"'+(aperta?' open':'')+'><summary>'+nome+' <span class="n">('+l.length+')</span></summary>'+l.map(voceHtml).join('')+'</details>';
     });
     h+='</main>';
   }else if(TAB===1){
@@ -352,9 +383,9 @@ function mostra(){
   }else{
     h+='<main>'+notifCard()+'<div class="card"><h2>App</h2><p>Versione '+VERSIONE+'</p><button id="chiave">Cambia chiave</button></div></main>';
   }
-  const aperti=[...document.querySelectorAll('details.det[open]')].map(e=>e.dataset.p);
+  document.querySelectorAll('details[data-p]').forEach(e=>{APERTI[e.dataset.p]=e.open});
   $('app').innerHTML=h;
-  document.querySelectorAll('details.det').forEach(e=>{if(aperti.includes(e.dataset.p))e.open=true});
+  document.querySelectorAll('details[data-p]').forEach(e=>{if(e.dataset.p in APERTI)e.open=APERTI[e.dataset.p]});
   document.querySelectorAll('[data-q]').forEach(box=>{
     const id=box.getAttribute('data-q');
     box.querySelectorAll('button[data-r]').forEach(b=>b.onclick=()=>inviaRisposta(id,b.getAttribute('data-r'),box));

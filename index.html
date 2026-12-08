@@ -21,7 +21,7 @@ button.p{background:var(--acc);color:#0b1020;border:0;font-weight:600}
 .pills{display:flex;gap:8px;padding:6px 18px 10px;flex-wrap:wrap}
 .pill{display:flex;align-items:center;gap:6px;background:var(--card);border:1px solid var(--line);border-radius:999px;padding:6px 12px;font-size:14px}
 .dot{width:10px;height:10px;border-radius:50%;background:var(--idle);flex:none}
-.ok{background:var(--ok)}.warn{background:var(--warn)}.bad{background:var(--bad)}.idle{background:var(--idle)}.fverde{background:var(--ok)}.fgiallo{background:var(--warn)}.fbianco{background:#fff}.frosso{background:var(--bad)}
+.ok{background:var(--ok)}.warn{background:var(--warn)}.bad{background:var(--bad)}.idle{background:var(--idle)}.fverde{background:var(--ok)}.fgiallo{background:var(--warn)}.fbianco{background:var(--idle)}.frosso{background:var(--bad)}
 main{padding:4px 18px;display:grid;gap:10px}
 .card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px 16px}
 .card h2{font-size:17px;margin:0 0 6px;display:flex;align-items:center;gap:10px}
@@ -64,6 +64,11 @@ details.prj summary{list-style:none;cursor:pointer;display:flex;align-items:cent
 details.prj summary::-webkit-details-marker{display:none}
 details.prj summary .cn{margin-left:auto;font-size:12px;font-weight:400;color:var(--mut);white-space:nowrap}
 details.prj[open] summary{margin-bottom:8px}
+details.prj summary{flex-wrap:wrap}
+details.prj summary .perche{flex-basis:100%;padding-left:20px;font-size:14px;font-weight:400;color:#c9cedb}
+.perche b.cverde{color:var(--ok)}.perche b.cgiallo{color:var(--warn)}.perche b.crosso{color:var(--bad)}.perche b.cbianco{color:var(--mut)}
+.legenda p{display:flex;align-items:baseline;gap:8px;font-size:14px}
+
 </style>
 </head>
 <body>
@@ -76,7 +81,7 @@ details.prj[open] summary{margin-bottom:8px}
 <nav><button id="t0">Generale</button><button id="t3">Domande</button><button id="t4">Da fare tu</button><button id="t1">Progetti</button><button id="t2">Impostazioni</button></nav>
 
 <script>
-const VERSIONE='1.16.0';
+const VERSIONE='1.17.0';
 const VAPID_PUB='BOIfocWHaJA493Tvdz_0UhBcHXNrXdMZsYifqY-I--NE7Uf43nd5FfDTxAbTLnAcTxLY70YFsMK7McqT29o5xqM';
 const REPO='andreaguiotto02-8/centrale-data';
 const FILE='stato.json';
@@ -174,6 +179,13 @@ $('bnot').firstChild.onclick=()=>attivaNotifiche();
 setTimeout(()=>controllaNotifiche(),1500);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)controllaNotifiche()});
 
+// i quattro colori di Otto; nei dati il grigio si scrive "bianco"
+const COLORI={verde:['Verde','funziona e si migliora da solo'],giallo:['Giallo','in sviluppo, il Lenovo ci sta lavorando'],rosso:['Rosso','problema da risolvere da te'],bianco:['Grigio','fermo, nessun passo definito']};
+function faseProg(qd,stato){const f=(qd&&qd.fase)||{ok:'verde',warn:'giallo',bad:'rosso'}[stato];return COLORI[f]?f:'bianco'}
+function motivoProg(qd,f){const m=f!=='verde'&&qd&&qd.motivo;if(m)return m;const t=COLORI[f][1];return t[0].toUpperCase()+t.slice(1)+'.'}
+function legendaHtml(){return '<div class="card legenda">'+Object.keys(COLORI).map(f=>'<p><span class="dot f'+f+'"></span><span><b>'+COLORI[f][0]+'</b> = '+COLORI[f][1]+'.</span></p>').join('')+'</div>'}
+// nome mostrato diverso da quello nei dati (la chiave resta la stessa)
+function rinomina(d){[...(d.progetti||[]),...(d.sistemi||[])].forEach(x=>{if(x.nome==='Sistema PC')x.nome='Sistema pulizia'})}
 function nomeProg(d,id){const p=(d.progetti||[]).find(x=>x.id===id);return p?p.nome:(id||'')}
 function dotLavoro(st){return st==='fatto'?'ok':st==='problema'?'bad':st==='corso'?'run':'idle'}
 function etichettaLavoro(st){return st==='fatto'?'Fatto':st==='problema'?'Problema':st==='corso'?'In corso':'In coda'}
@@ -227,7 +239,7 @@ function lenovoFermo(d){
 }
 // promemoria con data: si vedono solo dal giorno "dal"
 function maturi(v){const n=new Date(),p=x=>String(x).padStart(2,'0');const oggi=n.getFullYear()+'-'+p(n.getMonth()+1)+'-'+p(n.getDate());return v.filter(x=>!x.dal||x.dal<=oggi);}
-function disegna(d,offline){d.dafare=maturi(d.dafare||[]);DATI=d;OFF=offline;mostra();}
+function disegna(d,offline){d.dafare=maturi(d.dafare||[]);rinomina(d);DATI=d;OFF=offline;mostra();}
 function mostra(){
   const d=DATI;if(!d)return;
   [0,1,2,3,4].forEach(i=>$('t'+i).className=i===TAB?'on':'');
@@ -286,17 +298,17 @@ function mostra(){
     });
     h+='</main>';
   }else if(TAB===1){
-    h+='<main>';
+    h+='<main>'+legendaHtml();
     prj.forEach(x=>{
       const mie=(d.lavori||[]).filter(l=>l.progetto===x.id).sort((a,b)=>new Date(b.fine||b.il||0)-new Date(a.fine||a.il||0));
       const inCoda=mie.filter(l=>l.stato==='coda'||l.stato==='corso').length;
       const qs=(d.domande||[]).filter(q=>q.progetto===x.id&&!risposteLocali()[q.id]);
       const cn=[inCoda?inCoda+' in coda':'',qs.length?qs.length+(qs.length>1?' domande':' domanda'):''].filter(Boolean).join(' · ');
-      h+=`<details class="card prj"><summary><span class="dot ${((d.quadro&&d.quadro.progetti||{})[x.id]||{}).fase?'f'+esc(d.quadro.progetti[x.id].fase):esc(x.stato||'idle')}"></span>${esc(x.nome)}<span class="cn">${esc(cn)}</span></summary>`;
       const qd=(d.quadro&&d.quadro.progetti||{})[x.id];
+      const f=faseProg(qd,x.stato);
+      h+=`<details class="card prj" data-p="${esc(x.id)}"><summary><span class="dot f${f}"></span>${esc(x.nome)}<span class="cn">${esc(cn)}</span><span class="perche"><b class="c${f}">${COLORI[f][0]}</b> · ${esc(motivoProg(qd,f))}</span></summary>`;
       if(qd){
         if((qd.parte||[]).length)h+='<div class="lab">Cosa ne fa parte</div>'+qd.parte.map(t=>'<p>• '+esc(t)+'</p>').join('');
-        if(qd.motivo&&qd.fase!=='verde')h+='<div class="lab">'+({giallo:'Perché è giallo',rosso:'Perché non funziona',bianco:'Perché è in preparazione'}[qd.fase]||'Perché')+'</div><p>'+esc(qd.motivo)+'</p>';
         if(qd.punto)h+='<div class="lab">A che punto siamo</div><p>'+esc(qd.punto)+'</p>';
         if((qd.serve||[]).length)h+='<div class="lab">Cosa serve da te</div>'+qd.serve.map(t=>'<p>• '+esc(t)+'</p>').join('');
       }
@@ -311,9 +323,9 @@ function mostra(){
   }else{
     h+='<main>'+notifCard()+'<div class="card"><h2>App</h2><p>Versione '+VERSIONE+'</p><button id="chiave">Cambia chiave</button></div></main>';
   }
-  const aperti=[...document.querySelectorAll('details.prj[open] summary')].map(e=>e.textContent);
+  const aperti=[...document.querySelectorAll('details.prj[open]')].map(e=>e.dataset.p);
   $('app').innerHTML=h;
-  document.querySelectorAll('details.prj').forEach(e=>{if(aperti.includes(e.querySelector('summary').textContent))e.open=true});
+  document.querySelectorAll('details.prj').forEach(e=>{if(aperti.includes(e.dataset.p))e.open=true});
   document.querySelectorAll('[data-q]').forEach(box=>{
     const id=box.getAttribute('data-q');
     box.querySelectorAll('button[data-r]').forEach(b=>b.onclick=()=>inviaRisposta(id,b.getAttribute('data-r'),box));

@@ -99,7 +99,7 @@ details.sez>summary .n{color:var(--mut);font-weight:400}
 <nav><button id="t0">Generale</button><button id="t3">Domande</button><button id="t4">Da fare tu</button><button id="t1">Progetti</button><button id="t2">Impostazioni</button></nav>
 
 <script>
-const VERSIONE='1.20.0';
+const VERSIONE='1.21.0';
 const VAPID_PUB='BOIfocWHaJA493Tvdz_0UhBcHXNrXdMZsYifqY-I--NE7Uf43nd5FfDTxAbTLnAcTxLY70YFsMK7McqT29o5xqM';
 const REPO='andreaguiotto02-8/centrale-data';
 const FILE='stato.json';
@@ -401,7 +401,8 @@ function mostra(){
     SEZIONI.forEach(([k,nome,aperta])=>{
       const l=da.filter(v=>sezioneDi(v)===k);
       if(!l.length)return;
-      h+='<details class="card sez" data-p="s:'+k+'"'+(aperta?' open':'')+'><summary>'+nome+' <span class="n">('+l.length+')</span></summary>'+l.map(voceHtml).join('')+'</details>';
+      h+='<details class="card sez" data-p="s:'+k+'"'+(aperta?' open':'')+'><summary>'+nome+' <span class="n">('+l.length+')</span></summary>'+l.map(voceHtml).join('')
+        +(k==='da leggere'&&l.length>1?'<div class="opz"><button data-tutti="da leggere">✓ Segna tutti come letti</button></div>':'')+'</details>';
     });
     h+=storicoHtml(d)+'</main>';
   }else if(TAB===1){
@@ -451,7 +452,11 @@ function mostra(){
     const tb=box.querySelector('button[data-t]'),inp=box.querySelector('input');
     if(tb)tb.onclick=()=>{const v=inp.value.trim();if(v)inviaRisposta(id,v,box)};
   });
-  document.querySelectorAll('button[data-f]').forEach(b=>b.onclick=()=>{const r=fattiLocali(),id=b.getAttribute('data-f');if(r[id])delete r[id];else r[id]=1;salva('centrale_fatti',JSON.stringify(r));segnalaFatto(id,!!r[id]);mostra()});
+  document.querySelectorAll('button[data-tutti]').forEach(b=>b.onclick=()=>{
+    const r=fattiLocali(),ids=(DATI.dafare||[]).filter(v=>!r[v.id]&&sezioneDi(v)===b.dataset.tutti).map(v=>v.id);
+    conta('tasto tutti letti');ids.forEach(id=>{r[id]=1;segnalaFatto(id,true)});salva('centrale_fatti',JSON.stringify(r));mostra()});
+  document.querySelectorAll('a.p[href]').forEach(a=>a.addEventListener('click',()=>conta('tasto apri')));
+  document.querySelectorAll('button[data-f]').forEach(b=>b.onclick=()=>{conta('tasto fatto');const r=fattiLocali(),id=b.getAttribute('data-f');if(r[id])delete r[id];else r[id]=1;salva('centrale_fatti',JSON.stringify(r));segnalaFatto(id,!!r[id]);mostra()});
   const vf=$('vaiFt');if(vf)vf.onclick=()=>{TAB=4;mostra();window.scrollTo(0,0)};
   const vd=$('vaiDom');if(vd)vd.onclick=()=>{TAB=3;mostra();window.scrollTo(0,0)};
   document.querySelectorAll('img[data-img]').forEach(async im=>{try{const k=leggi(LS_KEY);const r=await fetch('https://api.github.com/repos/'+REPO+'/contents/'+im.getAttribute('data-img'),{headers:{'Authorization':'Bearer '+k,'Accept':'application/vnd.github.raw+json'}});if(r.ok){im.src=URL.createObjectURL(await r.blob());}}catch(e){}});
@@ -459,7 +464,25 @@ function mostra(){
   const ck=$('chiave');if(ck)ck.onclick=e=>{e.preventDefault();schermataChiave();};
   $('agg').textContent=(d.letto||d.aggiornato)?'Aggiornata '+quando(d.letto||d.aggiornato)+(d.cuore?' · Lenovo attivo '+quando(d.cuore):''):'Mai aggiornata';
 }
-[0,1,2,3,4].forEach(i=>{$('t'+i).onclick=()=>{TAB=i;mostra();window.scrollTo(0,0)}});
+[0,1,2,3,4].forEach(i=>{$('t'+i).onclick=()=>{conta('scheda '+$('t'+i).id);TAB=i;mostra();window.scrollTo(0,0)}});
+// Misura d'uso (d03): solo nomi di schede e tasti, mai contenuti. Si salva sul telefono e, al massimo ogni 12 ore,
+// in uso/<telefono>.json nell'archivio privato dei dati. Serve a vedere cosa Otto usa e cosa no.
+function conta(nome){try{const c=JSON.parse(leggi('centrale_uso')||'{}');c[nome]=(c[nome]||0)+1;salva('centrale_uso',JSON.stringify(c))}catch(e){}}
+async function inviaUso(){
+  try{
+    const chiave=leggi(LS_KEY);if(!chiave)return;
+    const ult=+leggi('centrale_uso_il')||0;if(Date.now()-ult<12*3600*1000)return;
+    const conti=JSON.parse(leggi('centrale_uso')||'{}');if(!Object.keys(conti).length)return;
+    salva('centrale_uso_il',String(Date.now()));
+    const tel=idTelefono(),url='https://api.github.com/repos/'+REPO+'/contents/uso/'+encodeURIComponent(tel)+'.json';
+    const H={'Authorization':'Bearer '+chiave,'Accept':'application/vnd.github+json'};
+    const body={message:'Uso dell\'app',content:toB64(JSON.stringify({telefono:tel,versione:VERSIONE,il:new Date().toISOString(),conteggi:conti},null,1))};
+    const g=await fetch(url+'?t='+Date.now(),{headers:H,cache:'no-store'});if(g.ok)body.sha=(await g.json()).sha;
+    const w=await fetch(url,{method:'PUT',headers:H,body:JSON.stringify(body)});
+    if(!w.ok)salva('centrale_uso_il','0');
+  }catch(e){salva('centrale_uso_il','0')}
+}
+conta('apertura');setTimeout(inviaUso,8000);
 
 async function carica(){
   const chiave=leggi(LS_KEY);

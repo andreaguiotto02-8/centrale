@@ -13,7 +13,7 @@
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;background:var(--bg);color:var(--tx);font:16px/1.4 system-ui,"Segoe UI",Arial,sans-serif}
 #app{max-width:390px;margin:0 auto;min-height:100vh;position:relative;padding-bottom:calc(76px + env(safe-area-inset-bottom));overflow-wrap:anywhere}
-header{display:flex;align-items:center;gap:4px;height:56px;padding:0 8px 0 12px;background:var(--top);border-bottom:1px solid var(--line);position:sticky;top:0;z-index:3}
+header{display:flex;align-items:center;gap:2px;height:56px;padding:0 4px 0 10px;background:var(--top);border-bottom:1px solid var(--line);position:sticky;top:0;z-index:3}
 header h1{font-size:22px;margin:0;flex:1;white-space:nowrap}
 .ind{min-width:48px;min-height:48px;border:0;background:transparent;color:var(--mu);font-size:22px;border-radius:12px;padding:0}
 .ind[hidden]{display:none}
@@ -132,6 +132,33 @@ a.sec{display:inline-flex;align-items:center;text-decoration:none}
 .com{margin-top:10px}
 .novita li{margin:10px 0}
 .versione{text-align:center;color:var(--mu);font-size:13px;margin:24px 0 8px}
+/* 1.23: pannello di controllo */
+header h1{overflow:hidden;text-overflow:ellipsis}
+.sos{min-height:48px;border:0;border-radius:24px;background:var(--ko);color:#fff;font-size:14px;font-weight:700;padding:0 10px;white-space:nowrap;margin-right:0}
+.sos:active{filter:brightness(1.2);transform:scale(.97)}
+.bh{display:block;width:100%;min-height:96px;text-align:left;background:var(--pan);border:1px solid var(--line);border-left:6px solid var(--idle);border-radius:16px;padding:12px 14px;margin:0 0 12px;color:var(--tx);font-size:16px}
+.bh:active{filter:brightness(1.3);transform:scale(.99)}
+.bh.verde{border-left-color:var(--ok)}.bh.giallo{border-left-color:var(--ye)}.bh.rosso{border-left-color:var(--ko);background:#26161a}
+.bh>span{display:block}
+.bh .tt{font-size:13px;color:var(--mu);text-transform:uppercase;letter-spacing:.04em;display:flex;justify-content:space-between}
+.bh .big{font-size:24px;font-weight:700;margin:4px 0 2px;line-height:1.2}
+.bh.verde .big{color:var(--ok)}.bh.giallo .big{color:var(--ye)}.bh.rosso .big{color:#ff7a7a}
+.bh .rg{font-size:15px;color:#c9cedb;margin-top:6px;display:flex;gap:8px;align-items:baseline}
+.bh .rg .dot{margin-top:4px}
+.bh .rg i{font-style:normal;color:var(--mu);font-size:13px}
+.chip{display:inline-block;border:1px solid var(--line);border-radius:12px;padding:2px 8px;font-size:13px;color:#c9cedb;margin:6px 6px 0 0}
+.chip.r{border-color:var(--ko);color:#ffb4b4}
+.prob.rosso{border-left:6px solid var(--ko)}.prob.giallo{border-left:6px solid var(--ye)}
+.prob h2{align-items:flex-start}.prob h2 .dot{margin-top:6px}
+.tasto-gr{display:flex;align-items:center;justify-content:center;width:100%;min-height:52px;border:2px solid var(--ac);border-radius:14px;background:var(--btn);color:var(--tx);font-size:17px;font-weight:700;margin:4px 0 8px;text-decoration:none}
+.tasto-gr:active{filter:brightness(1.35)}
+.cerca{margin:0 0 12px}
+.sheet textarea.campo{text-align:left;min-height:96px;margin:0 0 8px}
+.sheet .opz{justify-content:center}
+.pri.ross{background:var(--ko)}
+.prj-r .nm{display:flex;align-items:center;gap:10px;font-weight:600}
+.prj-r .mt{display:block;color:var(--mu);font-size:13px;font-weight:400;margin:2px 0 0 22px}
+.riga.prj-r{min-height:60px;padding:8px 14px}
 </style>
 </head>
 <body>
@@ -139,9 +166,8 @@ a.sec{display:inline-flex;align-items:center;text-decoration:none}
   <header>
     <button class="ind" id="indietro" aria-label="Indietro" data-n="indietro" hidden>←</button>
     <h1 id="titolo">Home</h1>
-    <button class="ind" id="ref" aria-label="Aggiorna" data-n="aggiorna">↻</button>
-    <button class="ind" id="aiuto" aria-label="Come funziona" data-n="aiuto" data-go="come">?</button>
-  </header>
+    <button class="sos" id="sos" data-a="sos" data-n="qualcosa non va">⚠ Qualcosa non va</button>
+    <button class="ind" id="ref" aria-label="Aggiorna" data-n="aggiorna">↻</button>  </header>
   <main id="vista"></main>
   <nav class="barra" aria-label="Sezioni" id="barra"></nav>
 </div>
@@ -150,10 +176,17 @@ a.sec{display:inline-flex;align-items:center;text-decoration:none}
   <div class="punti" id="t-punti"></div>
   <button class="pri" id="t-avanti" data-n="tutorial avanti">Avanti</button><button class="sec" id="t-salta" data-n="tutorial salta">Salta</button>
 </div></div>
+<div class="vela" id="sos-vela" hidden><div class="fg sheet" role="dialog" aria-label="Qualcosa non va">
+  <div class="ico">🚨</div><h2>Qualcosa non va?</h2><p>Scrivi cosa succede. La metto in cima alla coda del Lenovo.</p>
+  <div class="opz" id="sos-esempi"></div>
+  <textarea class="campo" id="sos-t" maxlength="1500" placeholder="Es. l'app Soldi non si apre" aria-label="Cosa non va"></textarea>
+  <button class="pri ross" data-a="sosinvia" data-n="invia urgente">Invia richiesta urgente</button>
+  <button class="sec" data-a="soschiudi" data-n="chiudi urgente">Chiudi</button>
+</div></div>
 <div id="toast" hidden role="status"><span id="toast-t"></span><button id="toast-annulla" data-n="annulla">Annulla</button></div>
 
 <script>
-const VERSIONE='1.22.0';
+const VERSIONE='1.23.0';
 const VAPID_PUB='BOIfocWHaJA493Tvdz_0UhBcHXNrXdMZsYifqY-I--NE7Uf43nd5FfDTxAbTLnAcTxLY70YFsMK7McqT29o5xqM';
 const REPO='andreaguiotto02-8/centrale-data';
 const FILE='stato.json';
@@ -171,7 +204,7 @@ const IC={
   altro:'<circle cx="5" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="19" cy="12" r="1.5"/>'};
 const BARRA=[['home','Home'],['domande','Domande'],['dafare','Da fare tu'],['altro','Altro']];
 const PRINC=['home','domande','dafare','altro'];
-const TITOLI={home:'Home',domande:'Domande',dafare:'Da fare tu',altro:'Altro',progetti:'Progetti',lavori:'Lavori e report',novita:'Novità',impostazioni:'Impostazioni',chiave:'La chiave'};
+const TITOLI={home:'Home',domande:'Domande',dafare:'Da fare tu',altro:'Altro',progetti:'Progetti',progetto:'Progetto',problemi:'Problemi',provare:'Da provare',richieste:'Richieste',lavori:'Il Lenovo',novita:'Novità',impostazioni:'Impostazioni',chiave:'La chiave'};
 
 // ---------- Misura d'uso (d03) ----------
 // Solo nomi di schermate e tasti e se un'azione e finita, annullata o fallita. Mai testi, nomi, risposte.
@@ -281,7 +314,7 @@ function breve(t){
   t=String(t||'').replace(/\([^()]*\)/g,'').split(' — ')[0].replace(/\s+/g,' ').replace(/\s+([:.,])/g,'$1').trim();
   if(/^auto /i.test(t))return 'Controllo automatico';
   if(/^risposta /i.test(t))return 'Applicare la tua risposta';
-  t=t.replace(/^[a-z]\d+ /i,'').split('. ')[0].replace(/[.:]$/,'');
+  t=t.replace(/^[a-z]\d+\s*[-–:]?\s+/i,'').replace(/^[-–]\s*/,'').split('. ')[0].replace(/[.:]$/,'');
   if(t.length>90)t=t.slice(0,90).replace(/\s+\S*$/,'')+'…';
   return t?t[0].toUpperCase()+t.slice(1):'';
 }
@@ -429,18 +462,33 @@ function storicoHtml(){
     +l.slice(0,30).map(c=>'<div class="voce"><p><b>'+esc(c.titolo)+'</b></p><p>«'+esc(c.testo)+'»</p><div class="st"><b class="'+esc(c.stato)+'">'+(STATI[c.stato]||'Letto')+'</b>'+(c.risposta?' · '+esc(c.risposta):'')+' · '+quando(c.il)+'</div></div>').join('')+'</div></details>';
 }
 function inviaCommento(box){
-  const voce=box.dataset.c,testo=(BOZZE['c:'+voce]||'').trim();
-  if(!testo)return;
-  if(!leggi(LS_KEY)){toast('Manca la chiave. La inserisci in Altro › Impostazioni.',false);conta('errore manca chiave');return}
+  const voce=box.dataset.c;
+  inviaTesto({voce:voce,titolo:box.dataset.t,progetto:box.dataset.g,testo:(BOZZE['c:'+voce]||'').trim(),bozza:'c:'+voce,nome:'commento',msg:'Commento inviato',riapri:()=>{SCRIVI[voce]=1}});
+}
+// Commenti, richieste libere («Chiedi a Claude») e richieste urgenti («Qualcosa non va») viaggiano tutti
+// come risposte/commento-*.json: il Regista li mette in coda e ne aggiorna lo stato in officina.json.
+function inviaTesto(o){
+  const testo=o.testo;
+  if(!testo)return false;
+  if(!leggi(LS_KEY)){toast('Manca la chiave. La inserisci in Altro › Impostazioni.',false);conta('errore manca chiave');return false}
   const il=new Date().toISOString(),cid='commento-'+il.replace(/\D/g,'').slice(0,14)+'-'+Math.random().toString(36).slice(2,6);
-  const dati={id:voce,commento:cid,titolo:box.dataset.t,progetto:box.dataset.g,testo:testo,il:il};
-  const ripristina=()=>{const r=commentiLocali();delete r[cid];salva('centrale_commenti',JSON.stringify(r));BOZZE['c:'+voce]=testo;SCRIVI[voce]=1;mostra()};
-  const r=commentiLocali();r[cid]={id:cid,voce:voce,titolo:dati.titolo,progetto:dati.progetto,testo:testo,il:il};salva('centrale_commenti',JSON.stringify(r));
-  delete SCRIVI[voce];delete BOZZE['c:'+voce];mostra();conta('fatto commento');
-  conAnnulla('Commento inviato',async()=>{
-    try{const w=await scriviRisposta(cid,dati,'Commento di Otto');if(!w.ok)throw 0}
-    catch(e){ripristina();conta('errore invio commento');toast('Non sono riuscito a inviarlo. Il testo è ancora lì.',false)}
-  },()=>{ripristina();conta('annullato commento')});
+  const dati={id:o.voce,commento:cid,titolo:o.titolo,progetto:o.progetto,testo:testo,il:il};
+  if(o.urgente)dati.urgente=true;
+  const ripristina=()=>{const r=commentiLocali();delete r[cid];salva('centrale_commenti',JSON.stringify(r));BOZZE[o.bozza]=testo;if(o.riapri)o.riapri();mostra()};
+  const r=commentiLocali();r[cid]={id:cid,voce:o.voce,titolo:o.titolo,progetto:o.progetto,testo:testo,il:il,urgente:!!o.urgente};salva('centrale_commenti',JSON.stringify(r));
+  if(o.voce)delete SCRIVI[o.voce];delete BOZZE[o.bozza];mostra();conta('fatto '+o.nome);
+  conAnnulla(o.msg,async()=>{
+    try{const w=await scriviRisposta(cid,dati,o.urgente?'Richiesta urgente di Otto':'Commento di Otto');if(!w.ok)throw 0}
+    catch(e){ripristina();conta('errore invio '+o.nome);toast('Non sono riuscito a inviarlo. Il testo è ancora lì.',false)}
+  },()=>{ripristina();conta('annullato '+o.nome)});
+  return true;
+}
+// stato di una richiesta in parole semplici
+function statoRich(c){
+  if(c.stato==='risolto')return 'Risolto'+(c.risposta?': '+c.risposta:'.');
+  if(c.stato==='lavorazione')return 'Presa in carico: ci sto lavorando'+(c.risposta?'. '+c.risposta:'.');
+  if(c.stato==='letto')return c.risposta?'Risposta: '+c.risposta:(c.urgente||c.voce==='emergenza'?'Ricevuta: è in cima alla coda.':'Ricevuta: è in coda.');
+  return 'Inviata: aspetto che il Lenovo la legga.';
 }
 
 // ---------- Schermate ----------
@@ -451,28 +499,159 @@ function aggTxt(d){return (d.letto||d.aggiornato)?'Aggiornata '+quando(d.letto||
 // un solo avviso alla volta, solo in Home
 function avvisoHtml(d){
   if(TUT_APERTO)return '';
-  if(!OFF&&lenovoFermo(d))return '<div class="avviso ko"><b>Il Lenovo non risponde</b><p>Ultimo segnale '+quando(d.cuore)+'. Controlla che sia acceso e collegato a internet.</p></div>';
+  // «Il Lenovo non risponde» ora sta nei riquadri Stato e Lenovo, non serve un avviso in più
   if(OFF)return '<div class="avviso"><b>Sei offline</b><p>Vedi gli ultimi dati salvati.</p><button class="sec" data-a="aggiorna" data-n="riprova">Riprova</button></div>';
   if(leggi(LS_KEY)&&supNotif()&&NOTIF==='spente')return '<div class="avviso"><b>Notifiche spente</b><p>Così non ti avviso quando serve te.</p><button class="sec" data-a="attiva" data-n="attiva notifiche avviso">Attiva le notifiche</button></div>';
   return '';
 }
+// ---------- Problemi: ogni cosa che non va diventa una scheda ----------
+// liv: rosso = serve te o è fermo tutto; giallo = da guardare, ci penso io
+function nascosti(){try{return JSON.parse(leggi('centrale_nascosti')||'{}')}catch(e){return {}}}
+function salvaNascosti(n){const k=Object.keys(n).sort((a,b)=>n[a]-n[b]).slice(-150),o={};k.forEach(x=>o[x]=n[x]);salva('centrale_nascosti',JSON.stringify(o))}
+const dataDi=l=>new Date(l.fine||l.il||0).getTime();
+function problemi(d){
+  const P=[],nas=nascosti(),lav=d.lavori||[],fl=fattiLocali(),qp=(d.quadro&&d.quadro.progetti)||{};
+  const add=p=>{if(!nas[p.k])P.push(Object.assign({passi:[]},p))};
+  const acceso=lenovoAcceso(d);
+  if(!OFF&&lenovoFermo(d))add({k:'lenovo@'+d.cuore,id:'lenovo-fermo',liv:'rosso',cosa:'Il Lenovo non risponde',da:d.cuore,
+    io:'Quando torna acceso riprendo i lavori da solo.',passi:['Controlla che il Lenovo sia acceso.','Controlla che sia collegato a internet.','Poi tocca «Ricontrolla».'],tasto:{t:'Ricontrolla',a:'aggiorna'}});
+  const pz=d.consumi&&d.consumi.inPausaFinoA;
+  if(pz&&new Date(pz)>new Date())add({k:'credito@'+String(pz).slice(0,10),id:'credito-claude',liv:'giallo',cosa:'I lavori sono in pausa: il credito di Claude è finito per ora',
+    io:'Riprovo da solo '+quando(pz)+'. Non devi fare niente.'});
+  listaProgetti(d).forEach(x=>{
+    const qd=qp[x.id];if(faseProg(qd,x.stato)!=='rosso')return;
+    const serve=unici([].concat(qd&&qd.serve||[],x.tu||[])).filter(t=>!/^niente\b/i.test(t));
+    const mie=lav.filter(l=>l.progetto===x.id&&(l.stato==='corso'||l.stato==='coda'));
+    add({k:'prj:'+x.id+'@'+(qd&&qd.motivo||''),id:'progetto-'+x.id,progetto:x.id,liv:'rosso',cosa:x.nome+': '+((qd&&qd.motivo)||"c'è un problema da risolvere"),da:qd&&qd.dal,
+      io:mie.length?'Ci sto lavorando: '+breve(mie[0].titolo)+'.':serve.length?'Ho preparato i passi: per andare avanti servi tu.':'Lo ricontrollo al prossimo giro.',
+      passi:serve.slice(0,3),tasto:qd&&qd.link?{t:'Apri',href:qd.link}:{t:'Apri il progetto',a:'apriprog',v:x.id}});
+  });
+  lav.filter(l=>l.stato==='problema'&&Date.now()-dataDi(l)<24*3600e3).forEach(l=>{
+    const tit=breve(l.titolo);
+    if(lav.some(m=>m.stato==='fatto'&&breve(m.titolo)===tit&&dataDi(m)>dataDi(l)))return; // poi è riuscito
+    const riprova=lav.some(m=>(m.stato==='coda'||m.stato==='corso')&&m.progetto===l.progetto&&breve(m.titolo)===tit);
+    add({k:'lav:'+l.id,id:'lavoro-'+String(l.id).replace(/[^A-Za-z0-9_.-]+/g,'-').slice(-80),progetto:l.progetto,liv:'giallo',cosa:'Un lavoro non è riuscito: '+tit,da:l.fine||l.il,
+      io:riprova?'Lo sto già riprovando in piccolo.':'Non riparte da solo. Se ti serve, fallo riprovare.',
+      tasto:riprova?null:{t:'Fai riprovare',a:'riprova',v:tit,g:l.progetto}});
+  });
+  (d.dafare||[]).filter(v=>sezioneDi(v)==='problema'&&!fl[v.id]).forEach(v=>{
+    const link=v.link||linkDi(v.dove);
+    add({k:'v:'+v.id,id:v.id,voce:1,progetto:v.progetto,liv:'rosso',cosa:titoloCorto(v),da:v.il||v.dal,io:'Ho preparato i passi: qui servi tu.',
+      passi:(v.passi||[]).map(t=>String(t).replace(/^\d+\.\s*/,'')).slice(0,3),tasto:link?{t:'Apri',href:link}:null});
+  });
+  commenti().filter(c=>(c.voce==='emergenza'||c.urgente)&&c.stato!=='risolto').forEach(c=>{
+    add({k:'em:'+c.id,id:c.id,emerg:1,liv:'giallo',cosa:'Hai segnalato: «'+c.testo+'»',da:c.il,
+      io:statoRich(c)+(acceso===false&&c.stato==='inviato'?' Il Lenovo è spento: la prendo appena si riaccende.':'')});
+  });
+  return P.sort((a,b)=>(a.liv==='rosso'?0:1)-(b.liv==='rosso'?0:1));
+}
+function linkDi(t){const m=String(t||'').match(/https:\/\/[^\s)»"]+/);return m?m[0].replace(/[.,;]$/,''):''}
+function statoGenerale(P){
+  const r=P.filter(p=>p.liv==='rosso').length,g=P.length-r;
+  if(r)return {c:'rosso',t:r>1?r+' problemi':'Problema',s:P[0].cosa};
+  if(g)return {c:'giallo',t:g>1?g+' cose da guardare':'1 cosa da guardare',s:P[0].cosa};
+  return {c:'verde',t:'Tutto a posto',s:'Nessun problema. Non devi fare niente.'};
+}
+// true = acceso, false = spento/non risponde, null = non si sa
+function lenovoAcceso(d){
+  const t=Math.max(d.cuore?new Date(d.cuore).getTime():0,d.offAgg?new Date(d.offAgg).getTime():0);
+  if(!t)return null;
+  return (new Date(d.letto||Date.now())-t)/60000<=60;
+}
+const corto=(t,n)=>{t=String(t||'').replace(/\s+/g,' ').trim();return t.length>n?t.slice(0,n-1).replace(/\s+\S*$/,'')+'…':t};
+function codaVera(d){
+  // solo i lavori NON fatti: si scarta una voce «in coda» se un lavoro uguale è già finito dopo
+  const lav=d.lavori||[];
+  return lav.filter(l=>l.stato==='coda'&&!lav.some(m=>m.stato==='fatto'&&m.titolo===l.titolo&&dataDi(m)>new Date(l.il||0).getTime()));
+}
+function bloccoLenovo(d){
+  const lav=d.lavori||[],acc=lenovoAcceso(d),fermo=!OFF&&lenovoFermo(d);
+  const corso=lav.filter(l=>l.stato==='corso').sort((a,b)=>dataDi(b)-dataDi(a))[0];
+  const coda=codaVera(d);
+  const ult=lav.filter(l=>l.stato==='fatto'||l.stato==='problema').sort((a,b)=>dataDi(b)-dataDi(a))[0];
+  const sig=d.cuore?'ultimo segnale '+quando(d.cuore):'nessun segnale ancora';
+  const h=new Date().getHours(),notte=h<7||h>=23;
+  const st=acc?['ok','Acceso']:fermo?['bad','Non risponde']:acc===false?['idle',notte?'Spento (di notte è normale)':'Spento']:['idle','Stato non noto'];
+  const cl=fermo?'rosso':acc?'verde':'';
+  let x='<button class="bh '+cl+'" data-a="vai" data-v="lavori" data-n="blocco lenovo"><span class="tt"><span>💻 Lenovo ora</span><span>›</span></span>'
+    +'<span class="rg"><span class="dot '+st[0]+'"></span><span><b>'+st[1]+'</b> <i>· '+sig+'</i></span></span>';
+  if(corso&&acc!==false){
+    const min=Math.max(1,Math.round((Date.now()-new Date(corso.il))/60000));
+    x+='<span class="rg"><span class="dot run"></span><span>Sta facendo: <b>'+esc(breve(corso.titolo))+'</b> <i>· '+esc(nomeProg(d,corso.progetto))+' · da '+(min<60?min+' min':Math.round(min/60)+' h')+(min<30?', finisce entro '+(30-min)+' min':'')+'</i></span></span>';
+  }else if(acc)x+='<span class="rg"><span class="dot idle"></span><span>Adesso non sta facendo lavori.</span></span>';
+  x+='<span class="rg"><span class="dot idle"></span><span>'+(coda.length?'In coda: <b>'+coda.length+(coda.length>1?' lavori':' lavoro')+'</b> <i>· '+esc(corto(unici(coda.slice(0,2).map(l=>breve(l.titolo))).join(', '),70))+'</i>':'Niente in coda.')+'</span></span>';
+  if(ult)x+='<span class="rg"><span class="dot '+(ult.stato==='fatto'?'ok':'bad')+'"></span><span>'+(ult.stato==='fatto'?'Finito':'Non riuscito')+': '+esc(breve(ult.titolo))+' <i>· '+quando(ult.fine||ult.il)+(ult.esito?' · '+esc(corto(ult.esito,90)):'')+'</i></span></span>';
+  return x+'</button>';
+}
+function daProvare(d){
+  const fl=fattiLocali();
+  return (d.dafare||[]).filter(v=>!fl[v.id]&&(v.prova||(/\d+\.\d+/.test(v.titolo||'')&&/\bprova\b/i.test(v.titolo||''))));
+}
+function chiediHtml(primario){
+  const ult=commenti().filter(c=>c.voce==='richiesta').pop();
+  return '<div class="scheda"><h2>💬 Chiedi a Claude</h2>'
+    +(ult?'<div class="st">«'+esc(corto(ult.testo,60))+'» · <b class="'+esc(ult.stato)+'">'+esc(statoRich(ult))+'</b></div>':'<p class="nota">Scrivi una richiesta normale: diventa un lavoro per il Lenovo e la risposta la vedi qui.</p>')
+    +'<textarea class="campo" rows="1" maxlength="1500" data-b="chiedi" placeholder="Scrivi cosa vuoi" aria-label="Scrivi cosa vuoi">'+esc(BOZZE.chiedi||'')+'</textarea>'
+    +'<button class="'+(primario?'pri':'sec ev')+'" data-a="chiedi" data-n="invia richiesta"'+(primario?'':' style="margin-top:8px;width:100%"')+'>Invia a Claude</button>'
+    +(commenti().length?'<div class="opz"><button class="sec" data-a="vai" data-v="richieste" data-n="le tue richieste">Le tue richieste</button></div>':'')+'</div>';
+}
 function vHome(d){
-  const c=conti(),nd=c.dom.length,nf=c.ft.length,prj=listaProgetti(d);
+  const c=conti(),nd=c.dom.length,nf=c.ft.length,P=problemi(d),sg=statoGenerale(P);
   let h='<p class="sub">'+aggTxt(d)+'</p>'+avvisoHtml(d);
-  h+='<div class="grande">'+nd+'</div><p class="sub">'+(nd===1?'domanda per te':'domande per te')+(nd?'':'. Tutto a posto.')+'</p>';
-  if(nd)h+='<button class="pri" data-a="rispondi" data-n="rispondi alla prima">Rispondi alla prima</button>';
-  else if(nf)h+='<button class="pri" data-a="vai" data-v="dafare" data-n="vai alle cose da fare">Vedi le cose da fare</button>';
-  else h+='<button class="pri" data-a="aggiorna" data-n="aggiorna adesso">Aggiorna adesso</button>';
-  const pcSt=(!OFF&&lenovoFermo(d))?'⚠️ Il Lenovo non risponde':(d.pc&&d.pc.lavoro===true)?'🔴 Tieni il PC acceso':(d.pc&&d.pc.lavoro===false)?'🟢 Puoi spegnere il PC':'⚪ PC: stato non noto';
-  h+='<div class="tessere">'
-    +'<button class="tessera" data-a="vai" data-v="dafare" data-n="tessera da fare"><b>'+nf+'</b><span>'+(nf===1?'cosa da fare':'cose da fare')+(c.urg?' ('+c.urg+' urgent'+(c.urg>1?'i':'e')+')':'')+'</span></button>'
-    +'<button class="tessera" data-a="vai" data-v="progetti" data-n="tessera progetti"><span class="pallini">'+(prj.length?prj.map(x=>'<i class="f'+faseProg((d.quadro&&d.quadro.progetti||{})[x.id],x.stato)+'"></i>').join(''):'<i class="fbianco"></i>')+'</span><span>Progetti</span></button>'
-    +'<button class="tessera larga" data-a="vai" data-v="lavori" data-n="tessera pc"><span>'+pcSt+'</span><span class="nota" style="margin:0">Vedi i lavori e il report</span></button>'
-    +'</div>';
-  const ult=(d.lavori||[]).filter(l=>l.stato==='fatto').sort((a,b)=>new Date(b.fine||b.il||0)-new Date(a.fine||a.il||0))[0];
-  h+='<div class="lab" style="margin:0 0 6px">Ultimo lavoro finito</div><div class="scheda" style="margin-top:0">'
-    +(ult?lavoroHtml(d,ult,true):'<p>Ancora nessun lavoro finito. Appena il Lenovo ne finisce uno lo vedi qui.</p><button class="sec" data-a="aggiorna" data-n="aggiorna dalla scheda">Aggiorna</button>')+'</div>';
+  // a) Stato
+  h+='<button class="bh '+sg.c+'" data-a="vai" data-v="problemi" data-n="blocco stato"><span class="tt"><span>Stato</span><span>›</span></span>'
+    +'<span class="big">'+(sg.c==='verde'?'✅ ':sg.c==='giallo'?'🟡 ':'🔴 ')+esc(sg.t)+'</span><span class="rg">'+esc(corto(sg.s,110))+'</span></button>';
+  // b) Lenovo ora
+  h+=bloccoLenovo(d);
+  // c) Da fare tu
+  const sez=SEZIONI.map(([k,nome])=>[k,nome,c.ft.filter(v=>sezioneDi(v)===k).length]).filter(x=>x[2]);
+  const prov=daProvare(d);
+  h+='<button class="bh'+(c.urg?' giallo':'')+'" data-a="vai" data-v="dafare" data-n="blocco da fare"><span class="tt"><span>✋ Da fare tu</span><span>›</span></span>'
+    +'<span class="big">'+(nf?nf+(nf===1?' cosa':' cose'):'Niente')+'</span>'
+    +(sez.length?'<span>'+sez.map(x=>'<span class="chip'+(x[0]==='urgente'||x[0]==='problema'?' r':'')+'">'+x[1].replace(/^\S+\s/,'')+' '+x[2]+'</span>').join('')+'</span>':'<span class="rg">Non ti serve fare niente adesso.</span>')
+    +(prov.length?'<span class="rg">🆕 '+(prov.length===1?'1 app pronta da provare':prov.length+' app pronte da provare')+'</span>':'')+'</button>';
+  // d) solo se servono: le domande
+  if(nd)h+='<div class="bh giallo"><span class="tt"><span>❓ Domande per te</span></span><span class="big">'+nd+(nd===1?' domanda':' domande')+'</span>'
+    +'<button class="pri" data-a="rispondi" data-n="rispondi alla prima">Rispondi alla prima</button></div>';
+  h+=chiediHtml(!nd);
   return h;
+}
+function probHtml(p){
+  const t=p.tasto,ch=p.emerg?'':comHtml(p.id,corto(p.cosa,80),p.progetto||'sistema-pc');
+  return '<div class="scheda prob '+p.liv+'"><h2><span class="dot '+(p.liv==='rosso'?'bad':'warn')+'"></span><span>'+esc(p.cosa)+'</span></h2>'
+    +(p.da?'<p class="nota">Iniziato '+quando(p.da)+'</p>':'')
+    +'<div class="lab">Cosa sto facendo io</div><p>'+esc(p.io)+'</p>'
+    +'<div class="lab">Cosa serve da te</div>'+(p.passi.length?'<ol class="passi">'+p.passi.map(s=>'<li>'+esc(s)+'</li>').join('')+'</ol>':'<p>Niente.</p>')
+    +(t?(t.href?'<a class="tasto-gr" href="'+esc(t.href)+'" target="_blank" rel="noopener" data-n="problema apri">'+esc(t.t)+'</a>'
+      :'<button class="tasto-gr" data-a="'+t.a+'" data-v="'+esc(t.v||'')+'" data-g="'+esc(t.g||'')+'" data-n="problema '+esc(t.a)+'">'+esc(t.t)+'</button>'):'')
+    +ch+'<div class="opz"><button class="sec fatto" data-a="probfatto" data-k="'+esc(p.k)+'" data-f="'+esc(p.id)+'"'+(p.voce?' data-voce="1"':'')+' data-n="problema fatto">✓ Fatto</button></div></div>';
+}
+function vProblemi(d){
+  const P=problemi(d);
+  if(!P.length)return vuoto('✅','Nessun problema','Va tutto bene. Se qualcosa non va, tocca il tasto rosso in alto.','Aggiorna','aggiorna','aggiorna da problemi');
+  return '<p class="sub">'+(P.length===1?'Una cosa da guardare.':P.length+' cose da guardare.')+' «Fatto» la chiude.</p>'+P.map(probHtml).join('');
+}
+function chiudiProblema(el){
+  const k=el.dataset.k,id=el.dataset.f;
+  if(el.dataset.voce){segnaFatti([id],'Problema chiuso');return}
+  const n=nascosti();n[k]=Date.now();salvaNascosti(n);mostra();conta('fatto problema');
+  conAnnulla('Problema chiuso',()=>segnalaFatto(id,true),()=>{const x=nascosti();delete x[k];salvaNascosti(x);conta('annullato problema');mostra()});
+}
+function vProvare(d){
+  const l=daProvare(d);
+  if(!l.length)return vuoto('🆕','Nessuna app da provare','Quando un\'app ha una versione nuova da provare la trovi qui.','Aggiorna','aggiorna','aggiorna da provare');
+  return '<p class="sub">Apri l\'app, guarda quello che c\'è scritto e poi tocca «Segna fatto».</p>'+l.map(v=>{
+    const link=v.link||linkDi(v.dove),ver=(String(v.versione||'')||((v.titolo||'').match(/\d+\.\d+(\.\d+)?/)||[''])[0]);
+    return '<div class="scheda"><h2>🆕 '+esc(titoloCorto(v))+'</h2>'+(ver?'<p class="nota">Versione '+esc(ver)+'</p>':'')
+      +((v.passi||[]).length?'<div class="lab">Cosa aprire</div>'+(v.passi||[]).map((t,i)=>'<p>'+(i+1)+'. '+esc(String(t).replace(/^\d+\.\s*/,''))+'</p>').join(''):'')
+      +(v.controlla?'<div class="lab">Cosa controllare</div><p>'+esc(v.controlla)+'</p>':'')
+      +(link?'<a class="tasto-gr" href="'+esc(link)+'" target="_blank" rel="noopener" data-n="apri app da provare">Apri l\'app</a>':'')
+      +'<div class="opz"><button class="sec fatto" data-a="fatto" data-f="'+esc(v.id)+'" data-n="provata">✓ Segna fatto</button></div>'+comHtml(v.id,titoloCorto(v),v.progetto)+'</div>';
+  }).join('');
+}
+function vRichieste(){
+  const s=storicoHtml();
+  return s?s.replace('<details ','<details open '):vuoto('💬','Nessuna richiesta','Scrivi cosa vuoi in Home: la richiesta e la risposta le ritrovi qui.','Vai alla Home','home','vai home da richieste');
 }
 function domandaHtml(d,q,primo){
   const opz=(q.opzioni&&q.opzioni.length)?q.opzioni:['Sì','No'];
@@ -497,7 +676,7 @@ function voceHtml(v){
 function vDaFare(d){
   const c=conti(),da=c.ft;
   if(!da.length)return vuoto('✅','Niente da fare','Non ti serve fare niente adesso. Quando serve qualcosa da te lo vedi qui.','Aggiorna','aggiorna','aggiorna da cose da fare')+storicoHtml();
-  let h='<div class="urg'+(c.urg?' si':'')+'">'+fraseUrgenti(c.urg)+'</div>';
+  let h=rigaProvare(d)+'<div class="urg'+(c.urg?' si':'')+'">'+fraseUrgenti(c.urg)+'</div>';
   SEZIONI.forEach(([k,nome,aperta])=>{
     const l=da.filter(v=>sezioneDi(v)===k);
     if(!l.length)return;
@@ -506,10 +685,27 @@ function vDaFare(d){
   });
   return h+storicoHtml();
 }
+// Elenco: rosso, giallo, grigio, verde; con ricerca. Un tocco apre la scheda del progetto.
+const ORD_COL={rosso:0,giallo:1,bianco:2,verde:3};
+let PROG_SEL=null;
 function vProgetti(d){
-  const prj=listaProgetti(d);
+  const prj=listaProgetti(d),qp=(d.quadro&&d.quadro.progetti)||{};
   if(!prj.length)return vuoto('📁','Nessun progetto','I progetti compaiono dopo il primo controllo del Lenovo.','Aggiorna','aggiorna','aggiorna da progetti');
-  let h=legendaHtml();
+  const q=String(BOZZE.cerca||'').trim().toLowerCase();
+  const l=prj.map(x=>({x:x,f:faseProg(qp[x.id],x.stato)})).filter(o=>!q||(o.x.nome+' '+o.x.id).toLowerCase().includes(q)).sort((a,b)=>ORD_COL[a.f]-ORD_COL[b.f]||String(a.x.nome).localeCompare(b.x.nome));
+  let h='<input class="campo cerca" type="search" data-b="cerca" value="'+esc(BOZZE.cerca||'')+'" placeholder="Cerca un progetto" aria-label="Cerca un progetto">';
+  if(!l.length)h+='<p class="sub">Nessun progetto con «'+esc(q)+'». Prova un\'altra parola.</p>';
+  l.forEach(o=>{
+    const qd=qp[o.x.id],f=o.f;
+    const fr=f==='rosso'?(qd&&qd.motivo)||'Problema da risolvere':f==='giallo'?'In lavoro'+((qd&&(qd.serve||[]).filter(t=>!/^niente\b/i.test(t)).length)?' · serve una cosa da te':''):f==='bianco'?((qd&&qd.motivo)||'Nessun passo definito'):'Funziona';
+    h+='<button class="riga prj-r" data-a="apriprog" data-v="'+esc(o.x.id)+'" data-n="apri progetto"><span><span class="nm"><span class="dot f'+f+'"></span>'+esc(o.x.nome)+'</span><span class="mt">'+esc(corto(fr,70))+'</span></span><span>›</span></button>';
+  });
+  return h+legendaHtml();
+}
+function vProgetto(d){
+  const prj=listaProgetti(d).filter(x=>x.id===PROG_SEL);
+  if(!prj.length)return vuoto('📁','Progetto non trovato','Forse è stato tolto. Torna all\'elenco.','Torna ai progetti','tornaprog','torna ai progetti');
+  let h='';
   prj.forEach(x=>{
     const mie=(d.lavori||[]).filter(l=>l.progetto===x.id).sort((a,b)=>new Date(b.fine||b.il||0)-new Date(a.fine||a.il||0));
     const inCoda=mie.filter(l=>l.stato==='coda'||l.stato==='corso').length;
@@ -520,16 +716,13 @@ function vProgetti(d){
     // intestazione sempre visibile; la frase accanto al colore serve solo a verde e grigio
     const frase=f==='verde'||(f==='bianco'&&qd&&qd.motivo)?' · '+esc(motivoProg(qd,f)):'';
     h+='<div class="scheda prj"><div class="testa"><span class="dot f'+f+'"></span>'+esc(x.nome)+'<span class="cn">'+esc(cn)+'</span><span class="perche"><b class="c'+f+'">'+COLORI[f][0]+'</b>'+frase+'</span></div>';
-    if(f!=='verde'){
-      h+=bloccoColore(f,qd,x,mie)+'<details class="det" data-p="'+esc(x.id)+'"><summary data-n="altri dettagli">Altri dettagli</summary>';
-      if(qd&&qd.punto)h+='<div class="lab">A che punto siamo</div><p>'+esc(qd.punto)+'</p>';
-      if(qd&&(qd.parte||[]).length)h+='<div class="lab">Cosa ne fa parte</div>'+qd.parte.map(t=>'<p>• '+esc(t)+'</p>').join('');
-      if(!qd&&(x.dove||[]).length)h+='<div class="lab">Dove siamo</div>'+x.dove.map(t=>'<p>'+esc(t)+'</p>').join('');
-      if(mie.length)h+='<div class="lab">Ultimi lavori</div>'+mie.slice(0,5).map(l=>lavoroHtml(d,l,false)).join('');
-      h+='</details>';
-    }
-    const guasto=f==='rosso'||(mie[0]&&mie[0].stato==='problema'),chi='progetto-'+x.id;
-    if(guasto||commenti().some(c=>c.voce===chi&&c.stato!=='risolto'))h+=comHtml(chi,x.nome,x.id);
+    if(f!=='verde')h+=bloccoColore(f,qd,x,mie);
+    if(qd&&qd.punto)h+='<div class="lab">A che punto siamo</div><p>'+esc(qd.punto)+'</p>';
+    if(qd&&(qd.parte||[]).length)h+='<div class="lab">Cosa ne fa parte</div>'+qd.parte.map(t=>'<p>• '+esc(t)+'</p>').join('');
+    if(!qd&&(x.dove||[]).length)h+='<div class="lab">Dove siamo</div>'+x.dove.map(t=>'<p>'+esc(t)+'</p>').join('');
+    if(mie.length)h+='<details class="det" data-p="'+esc(x.id)+'"><summary data-n="ultimi lavori progetto">Ultimi lavori ('+Math.min(5,mie.length)+')</summary>'+mie.slice(0,5).map(l=>lavoroHtml(d,l,false)).join('')+'</details>';
+    // su ogni progetto si può scrivere un commento (diventa un lavoro per quel progetto)
+    h+=comHtml('progetto-'+x.id,x.nome,x.id);
     h+='</div>';
   });
   return h;
@@ -557,23 +750,28 @@ function vLavori(d){
   return h;
 }
 function nuovoDaVedere(){return leggi('centrale_nov')!==VERSIONE}
+function rigaProvare(d){const n=d?daProvare(d).length:0;return n?'<button class="riga" data-a="vai" data-v="provare" data-n="app da provare"><div>🆕 App pronte da provare <b>('+n+')</b></div><span>›</span></button>':''}
 function vAltro(){
-  return '<button class="riga" data-a="come" data-n="come funziona">Come funziona<span>›</span></button>'
+  const d=DATI;
+  return (d?chiediHtml(false):'')
+    +'<button class="riga" data-a="come" data-n="come funziona">Come funziona<span>›</span></button>'
     +'<button class="riga" data-a="vai" data-v="novita" data-n="novita"><div>Novità'+(nuovoDaVedere()?'<i class="nuovo"></i>':'')+'</div><span>›</span></button>'
     +'<button class="riga" data-a="vai" data-v="impostazioni" data-n="impostazioni">Impostazioni<span>›</span></button>'
+    +rigaProvare(d)
+    +'<button class="riga" data-a="vai" data-v="problemi" data-n="problemi da altro">Problemi<span>›</span></button>'
     +'<button class="riga" data-a="vai" data-v="progetti" data-n="progetti da altro">Progetti<span>›</span></button>'
-    +'<button class="riga" data-a="vai" data-v="lavori" data-n="lavori da altro">Lavori e report<span>›</span></button>'
+    +'<button class="riga" data-a="vai" data-v="lavori" data-n="lavori da altro">Il Lenovo: lavori e report<span>›</span></button>'
+    +'<button class="riga" data-a="vai" data-v="richieste" data-n="richieste da altro">Le tue richieste<span>›</span></button>'
     +'<p class="versione">Centrale, versione '+VERSIONE+'</p>';
 }
 const NOVITA=[
-  'La barra in basso ha le icone: Home, Domande, Da fare tu, Altro.',
-  'In Home, un tocco sul bottone arancione e rispondi.',
-  'Spostato: «Generale» è la Home. Lavori e report sono in Altro.',
-  'Spostato: «Progetti» è in Home e in Altro; «Impostazioni» in Altro.',
-  'Nuovo: «Come funziona» in Altro, con 3 schede al primo avvio.',
-  'Ogni invio dà una conferma e per 5 secondi puoi toccare «Annulla».',
-  'Se manca la chiave, l\'app spiega cos\'è e dove trovarla.',
-  'Conteggio anonimo di schermate e tasti, mai dei testi.'];
+  'Home in 3 riquadri: Stato (verde, giallo o rosso), Lenovo ora, Da fare tu.',
+  'Tocca Stato: ogni problema ha una scheda con cosa non va, cosa faccio io, i tuoi passi e «Fatto».',
+  'Nuovo tasto rosso «Qualcosa non va» sempre in alto: la richiesta va in cima alla coda.',
+  'Nuovo «Chiedi a Claude» in Home e in Altro: scrivi cosa vuoi e vedi la risposta qui.',
+  'Progetti in ordine di colore, con ricerca; un tocco apre la scheda.',
+  'Nuovo: «App pronte da provare» in Da fare tu e in Altro.',
+  'Meno notifiche: solo se servi tu o c\'è un problema vero.'];
 function vNovita(){return '<p class="sub">Cosa cambia nella versione '+VERSIONE+'.</p><div class="scheda"><ul class="novita" style="margin:0;padding-left:20px">'+NOVITA.map(t=>'<li>'+esc(t)+'</li>').join('')+'</ul></div>'}
 function vImpostazioni(){
   const sup=supNotif(),on=sup&&Notification.permission==='granted'&&NOTIF==='ok';
@@ -609,7 +807,7 @@ function barra(){
 let RADICE='home';
 function mostra(){
   const d=DATI,principale=PRINC.includes(VISTA);
-  $('titolo').textContent=TITOLI[VISTA]||'Centrale';
+  $('titolo').textContent=VISTA==='progetto'&&d?nomeProg(d,PROG_SEL):(TITOLI[VISTA]||'Centrale');
   $('indietro').hidden=principale;
   barra();
   let h;
@@ -618,7 +816,8 @@ function mostra(){
   else if(VISTA==='impostazioni')h=vImpostazioni();
   else if(VISTA==='chiave')h=vChiave();
   else if(!d)h=vBlocco();
-  else h={home:vHome,domande:vDomande,dafare:vDaFare,progetti:vProgetti,lavori:vLavori}[VISTA](d);
+  else if(VISTA==='richieste')h=vRichieste();
+  else h={home:vHome,domande:vDomande,dafare:vDaFare,progetti:vProgetti,progetto:vProgetto,problemi:vProblemi,provare:vProvare,lavori:vLavori}[VISTA](d);
   const a=document.activeElement,fk=a&&a.dataset&&a.dataset.b,pos=fk&&a.selectionStart;
   $('vista').innerHTML=h;
   document.querySelectorAll('#vista details[data-p]').forEach(e=>{if(e.dataset.p in APERTI)e.open=APERTI[e.dataset.p]});
@@ -650,9 +849,9 @@ function indietro(){const v=PILA.pop()||RADICE||'home';vai(v,{indietro:1})}
 
 // ---------- Tutorial (3 schede) e «Come funziona» ----------
 const SCHEDE=[
-  ['🏠','A cosa serve','Centrale ti dice cosa fanno i tuoi progetti e cosa serve da te.',''],
-  ['👆','La cosa che fai di più','In Home, il bottone arancione ti porta alla prima domanda. Un tocco e rispondi.','<div class="esempio">Rispondi alla prima</div>'],
-  ['⋯','Dove trovi il resto','Progetti, lavori e impostazioni sono sotto «Altro». Lì c\'è anche «Come funziona».','']];
+  ['🏠','A cosa serve','In un colpo d\'occhio: se va tutto bene, cosa fa il Lenovo e cosa serve da te.',''],
+  ['👆','La cosa che fai di più','Tocca il riquadro Stato: vedi i problemi e come risolverli, un passo alla volta.','<div class="esempio" style="background:var(--ok)">✅ Tutto a posto</div>'],
+  ['🚨','Se qualcosa non va','Tocca il tasto rosso in alto, o scrivi cosa vuoi in «Chiedi a Claude». Il resto è in «Altro».','<div class="esempio" style="background:var(--ko)">⚠ Qualcosa non va</div>']];
 let ti=0;
 function tutorial(i){
   ti=i;TUT_APERTO=true;const s=SCHEDE[i];$('tutorial').hidden=false;
@@ -662,11 +861,22 @@ function tutorial(i){
   if(i===0)conta('schermata tutorial');
 }
 function chiudiTutorial(finito){
-  $('tutorial').hidden=true;TUT_APERTO=false;salva('centrale_tut','1');
+  $('tutorial').hidden=true;TUT_APERTO=false;salva('centrale_tut123','1');
   conta(finito?'fatto tutorial':'abbandono tutorial');mostra();
 }
 $('t-avanti').addEventListener('click',()=>{if(ti<2)tutorial(ti+1);else chiudiTutorial(true)});
 $('t-salta').addEventListener('click',()=>chiudiTutorial(false));
+
+// ---------- «Qualcosa non va» ----------
+const SOS_ES=['Un\'app non si apre','Il Lenovo non va','Mi è arrivato un avviso strano'];
+function apriSos(){
+  flushPend();
+  $('sos-esempi').innerHTML=SOS_ES.map(t=>'<button class="sec" data-a="sosesempio" data-n="esempio urgente">'+esc(t)+'</button>').join('');
+  $('sos-vela').hidden=false;conta('schermata qualcosa non va');
+  setTimeout(()=>$('sos-t').focus(),50);
+}
+function chiudiSos(inviata){$('sos-vela').hidden=true;if(!inviata&&$('sos-t').value.trim())conta('abbandono testo non inviato')}
+$('sos-vela').addEventListener('click',e=>{if(e.target.id==='sos-vela')chiudiSos(false)});
 
 // ---------- Tocchi ----------
 let SALVATA_CHIAVE_VECCHIA=null;
@@ -681,6 +891,18 @@ const AZ={
   rispondi2:el=>{const i=el.parentNode.querySelector('input');const v=i.value.trim();if(v)inviaRisposta(el.dataset.q,v)},
   fatto:el=>segnaFatti([el.dataset.f],'Segnato come fatto'),
   tutti:el=>segnaFatti((DATI.dafare||[]).filter(v=>!fattiLocali()[v.id]&&sezioneDi(v)===el.dataset.s).map(v=>v.id),'Segnati tutti come letti'),
+  home:()=>vai('home'),
+  apriprog:el=>{PROG_SEL=el.dataset.v;vai('progetto')},
+  tornaprog:()=>vai('progetti'),
+  probfatto:el=>chiudiProblema(el),
+  chiedi:()=>{const t=String(BOZZE.chiedi||'').trim();if(!t){toast('Scrivi prima cosa vuoi.',false);FOCUS='chiedi';mostra();return}
+    inviaTesto({voce:'richiesta',titolo:'Richiesta',progetto:'sistema-pc',testo:t,bozza:'chiedi',nome:'richiesta',msg:'Richiesta inviata'})},
+  riprova:el=>inviaTesto({voce:'richiesta',titolo:'Riprova un lavoro',progetto:el.dataset.g||'sistema-pc',testo:'Riprova il lavoro «'+el.dataset.v+'» che non è riuscito. Fallo in piccolo se era troppo grande.',bozza:'_riprova',nome:'riprova lavoro',msg:'Ho chiesto di riprovare'}),
+  sos:()=>apriSos(),
+  sosesempio:el=>{const t=$('sos-t');t.value=el.textContent+(t.value.trim()?': '+t.value.trim():': ');t.focus()},
+  soschiudi:()=>chiudiSos(false),
+  sosinvia:()=>{const t=$('sos-t').value.trim();if(!t){toast('Scrivi in breve cosa non va.',false);$('sos-t').focus();return}
+    if(inviaTesto({voce:'emergenza',titolo:'Richiesta urgente',progetto:'sistema-pc',testo:t,urgente:true,bozza:'_sos',nome:'urgente',msg:DATI&&lenovoAcceso(DATI)===false?'Inviata. Il Lenovo è spento: la prende appena si riaccende':'Richiesta urgente inviata'})){$('sos-t').value='';chiudiSos(true)}},
   apricom:el=>{const v=el.closest('[data-c]').dataset.c;SCRIVI[v]=1;FOCUS='c:'+v;mostra()},
   inviacom:el=>inviaCommento(el.closest('[data-c]')),
   salvachiave:()=>{
@@ -701,7 +923,7 @@ document.addEventListener('click',e=>{
   if(el.dataset.go==='come'){tutorial(0);return}
   const f=AZ[el.dataset.a];if(f)f(el);
 });
-document.addEventListener('input',e=>{const t=e.target;if(t.dataset&&t.dataset.b)BOZZE[t.dataset.b]=t.value});
+document.addEventListener('input',e=>{const t=e.target;if(t.dataset&&t.dataset.b){BOZZE[t.dataset.b]=t.value;if(t.dataset.b==='cerca')mostra()}});
 
 // ---------- Caricamento dati ----------
 async function carica(){
@@ -721,6 +943,8 @@ async function carica(){
         if(Array.isArray(o.domande))d.domande=o.domande;
         if(Array.isArray(o.commenti))d.commenti=o.commenti;
         if(o.pc&&typeof o.pc.lavoro==='boolean')d.pc=o.pc;
+        if(o.consumi)d.consumi=o.consumi;
+        d.offAgg=o.aggiornato; // lo scrive solo il Lenovo: vale come segnale di vita
         if(o.aggiornato&&(!d.aggiornato||new Date(o.aggiornato)>new Date(d.aggiornato)))d.aggiornato=o.aggiornato;}
     }catch(e){}
     try{const rc=await GH('cuore.json');if(rc.ok){const c=JSON.parse(await rc.text());if(c&&c.il)d.cuore=c.il;}}catch(e){}
@@ -747,7 +971,7 @@ if('serviceWorker' in navigator){
   navigator.serviceWorker.register('sw.js').then(r=>{r.update().catch(()=>{});document.addEventListener('visibilitychange',()=>{if(!document.hidden)r.update().catch(()=>{})})}).catch(()=>{});
 }
 const vecchi=leggi(LS_DATI);
-if(leggi('centrale_tut')!=='1')tutorial(0);
+if(leggi('centrale_tut123')!=='1')tutorial(0);
 if(vecchi&&leggi(LS_KEY)){try{disegna(JSON.parse(vecchi),false);}catch(e){mostra()}}else mostra();
 carica();
 </script>

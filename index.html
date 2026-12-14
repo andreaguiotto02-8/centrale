@@ -159,6 +159,27 @@ header h1{overflow:hidden;text-overflow:ellipsis}
 .prj-r .nm{display:flex;align-items:center;gap:10px;font-weight:600}
 .prj-r .mt{display:block;color:var(--mu);font-size:13px;font-weight:400;margin:2px 0 0 22px}
 .riga.prj-r{min-height:60px;padding:8px 14px}
+/* 1.24: scrivi cosa vuoi, stato richieste, settimana */
+select.campo{padding:0 10px}
+.scelta{display:flex;gap:8px;margin:8px 0}
+.scelta .sec{flex:1;padding:0 8px;min-height:52px}
+.scelta .sec.on{border-color:var(--ac);background:#2b1a10;font-weight:700}
+.mic{font-size:14px;color:var(--mu);margin:4px 0 8px}
+.lista-r{margin:8px 0}
+.lista-r .it{display:flex;gap:8px;align-items:center;border-top:1px solid var(--line);padding:8px 0}
+.lista-r .it .t{flex:1;font-size:15px}
+.lista-r .it .t small{display:block;color:var(--mu);font-size:13px}
+.passi4{display:flex;gap:4px;margin:8px 0 4px}
+.passi4 i{flex:1;height:6px;border-radius:3px;background:var(--line)}
+.passi4 i.on{background:var(--ok)}
+.pn{display:flex;justify-content:space-between;font-size:12px;color:var(--mu);margin:0 0 6px}
+.pn b{color:var(--ok)}
+.rq .rt{font-weight:600;margin:0}
+.rq .rm{font-size:13px;color:var(--mu)}
+.sett h2{font-size:17px;margin:0 0 6px}
+.sett p{margin:4px 0}
+.ver{display:inline-block;border:1px solid var(--ok);color:var(--ok);border-radius:10px;padding:0 6px;font-size:13px;margin-left:6px}
+.dom-altre{color:var(--mu);font-size:14px;margin:8px 0}
 </style>
 </head>
 <body>
@@ -186,7 +207,7 @@ header h1{overflow:hidden;text-overflow:ellipsis}
 <div id="toast" hidden role="status"><span id="toast-t"></span><button id="toast-annulla" data-n="annulla">Annulla</button></div>
 
 <script>
-const VERSIONE='1.23.0';
+const VERSIONE='1.24.0';
 const VAPID_PUB='BOIfocWHaJA493Tvdz_0UhBcHXNrXdMZsYifqY-I--NE7Uf43nd5FfDTxAbTLnAcTxLY70YFsMK7McqT29o5xqM';
 const REPO='andreaguiotto02-8/centrale-data';
 const FILE='stato.json';
@@ -204,7 +225,7 @@ const IC={
   altro:'<circle cx="5" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="19" cy="12" r="1.5"/>'};
 const BARRA=[['home','Home'],['domande','Domande'],['dafare','Da fare tu'],['altro','Altro']];
 const PRINC=['home','domande','dafare','altro'];
-const TITOLI={home:'Home',domande:'Domande',dafare:'Da fare tu',altro:'Altro',progetti:'Progetti',progetto:'Progetto',problemi:'Problemi',provare:'Da provare',richieste:'Richieste',lavori:'Il Lenovo',novita:'Novità',impostazioni:'Impostazioni',chiave:'La chiave'};
+const TITOLI={home:'Home',domande:'Domande',dafare:'Da fare tu',altro:'Altro',progetti:'Progetti',progetto:'Progetto',problemi:'Problemi',provare:'Da provare',richieste:'Richieste',lavori:'Il Lenovo',novita:'Novità',impostazioni:'Impostazioni',chiave:'La chiave',scrivi:'Scrivi',settimana:'Settimana',cronologia:'Fatto'};
 
 // ---------- Misura d'uso (d03) ----------
 // Solo nomi di schermate e tasti e se un'azione e finita, annullata o fallita. Mai testi, nomi, risposte.
@@ -444,10 +465,13 @@ function segnaFatti(ids,msg){
 }
 // Commenti liberi: si salvano in risposte/ (come le risposte alle domande), il Regista risponde in officina.json.
 const STATI={inviato:'Inviato',letto:'Letto',lavorazione:'In lavorazione',risolto:'Risolto'};
+// Le richieste da «Scrivi cosa vuoi» portano in testa un blocco [[...]] con le istruzioni per il Lenovo:
+// nell'app si vede solo il testo di Otto (pulisciTesto) e si capisce se era urgente.
+const pulisciTesto=t=>String(t||'').replace(/^\[\[[\s\S]*?\]\]\s*/,'');
 function commenti(){
   const server=(DATI&&DATI.commenti||[]).filter(Boolean),noti=new Set(server.map(c=>c.id));
   const miei=Object.values(commentiLocali()).filter(c=>!noti.has(c.id)).map(c=>Object.assign({stato:'inviato'},c));
-  return server.concat(miei).sort((a,b)=>new Date(a.il)-new Date(b.il));
+  return server.concat(miei).map(c=>Object.assign({},c,{testo:pulisciTesto(c.testo),giro:/^\[\[QUANDO GIRO/.test(String(c.testo||''))})).sort((a,b)=>new Date(a.il)-new Date(b.il));
 }
 function statoHtml(c){return '<div class="st"><b class="'+esc(c.stato)+'">'+(STATI[c.stato]||'Letto')+'</b>'+(c.risposta?' · '+esc(c.risposta):' · «'+esc(c.testo)+'»')+'</div>'}
 function comHtml(voce,titolo,progetto){
@@ -465,7 +489,7 @@ function inviaCommento(box){
   const voce=box.dataset.c;
   inviaTesto({voce:voce,titolo:box.dataset.t,progetto:box.dataset.g,testo:(BOZZE['c:'+voce]||'').trim(),bozza:'c:'+voce,nome:'commento',msg:'Commento inviato',riapri:()=>{SCRIVI[voce]=1}});
 }
-// Commenti, richieste libere («Chiedi a Claude») e richieste urgenti («Qualcosa non va») viaggiano tutti
+// Commenti, richieste libere («Scrivi cosa vuoi») e richieste urgenti («Qualcosa non va») viaggiano tutti
 // come risposte/commento-*.json: il Regista li mette in coda e ne aggiorna lo stato in officina.json.
 function inviaTesto(o){
   const testo=o.testo;
@@ -485,10 +509,76 @@ function inviaTesto(o){
 }
 // stato di una richiesta in parole semplici
 function statoRich(c){
-  if(c.stato==='risolto')return 'Risolto'+(c.risposta?': '+c.risposta:'.');
-  if(c.stato==='lavorazione')return 'Presa in carico: ci sto lavorando'+(c.risposta?'. '+c.risposta:'.');
-  if(c.stato==='letto')return c.risposta?'Risposta: '+c.risposta:(c.urgente||c.voce==='emergenza'?'Ricevuta: è in cima alla coda.':'Ricevuta: è in coda.');
+  const v=versioneDi(c.risposta);
+  if(c.stato==='risolto')return 'Fatta'+(v?' (versione '+v+')':'')+(c.risposta?': '+c.risposta:'.');
+  if(c.stato==='lavorazione')return c.risposta?'Valutata: '+c.risposta:'In lavorazione: ci sto lavorando.';
+  if(c.stato==='letto')return c.risposta?'Valutata: '+c.risposta:(c.urgente||c.voce==='emergenza'?'Ricevuta: è in cima alla coda.':c.giro?'Ricevuta: la valuto e la metto nel prossimo giro.':'Ricevuta: è in coda.');
   return 'Inviata: aspetto che il Lenovo la legga.';
+}
+// ricevuta → valutata → in lavorazione → fatta (quante tappe sono passate)
+const PASSI_R=['Ricevuta','Valutata','In lavorazione','Fatta'];
+function passoRich(c){if(c.stato==='risolto')return 4;if(c.stato==='lavorazione')return c.risposta?2:3;if(c.stato==='letto')return c.risposta?2:1;return 0}
+function versioneDi(t){const m=String(t||'').match(/\b(\d+\.\d+(?:\.\d+)?)\b/);return m?m[1]:''}
+
+// ---------- «Scrivi cosa vuoi»: elenco di richieste, una sola lista ----------
+// Ogni richiesta diventa un lavoro (come i commenti). Il blocco [[...]] dice al Lenovo cosa fare.
+function marca(o){
+  const urg=o.quando==='urgente';
+  return '[[QUANDO '+(urg?'URGENTE':'GIRO')+' · APP '+o.nomeApp+'. '
+    +(urg?'Urgente: fallo subito, passa davanti agli altri lavori. ':'Non farlo adesso: va nel prossimo giro dei 14 giorni, salvo sia solo una domanda o un difetto piccolo (in quel caso rispondi o sistemalo subito). ')
+    +'Se è la richiesta di una NUOVA FUNZIONE: valutala con Gemini (gratis, con C:/Centrale/controlli/chiedi-gemini.ps1, senza dati personali) chiedendo «ha senso? che effetti ha? quanto lavoro?». Se non ha senso scartala e nel RIASSUNTO scrivi una riga di motivo con COMMENTO: RISOLTO. Se è buona scrivila in IDEE.md del progetto e nel prossimo giro, e nel RIASSUNTO scrivi la valutazione in una riga con COMMENTO: IN CODA. '
+    +'Quando una cosa è fatta, nel RIASSUNTO scrivi sempre il numero di versione dell\'app.]]\n\n';
+}
+let RQ={quando:'giro'};
+function listaRich(){try{const l=JSON.parse(leggi('centrale_lista')||'[]');return Array.isArray(l)?l:[]}catch(e){return []}}
+function salvaLista(l){salva('centrale_lista',JSON.stringify(l))}
+function nomeApp(id){return id==='sistema-pc'&&!(DATI&&(DATI.progetti||[]).some(p=>p.id===id))?'Altro':nomeProg(DATI||{},id)}
+function aggiungiRich(){
+  const app=BOZZE.rapp||'',testo=String(BOZZE.rtesto||'').trim();
+  if(!app){toast('Scegli prima per quale app.',false);return false}
+  if(!testo){toast('Scrivi prima cosa vuoi.',false);FOCUS='rtesto';mostra();return false}
+  const l=listaRich();l.push({app:app,nomeApp:nomeApp(app),testo:testo,quando:RQ.quando});salvaLista(l);
+  salva('centrale_ult_app',app);BOZZE.rtesto='';conta('fatto aggiungi alla lista');
+  return true;
+}
+function inviaRichieste(items,msg,o2){
+  if(!items.length)return false;
+  if(!leggi(LS_KEY)){toast('Manca la chiave. La inserisci in Altro › Impostazioni.',false);conta('errore manca chiave');return false}
+  const base=Date.now();
+  const pronti=items.map((o,i)=>{
+    const il=new Date(base+i*1000).toISOString(),cid='commento-'+il.replace(/\D/g,'').slice(0,14)+'-'+Math.random().toString(36).slice(2,6);
+    const voce=o.voce||'richiesta',testo=marca(o)+o.testo,urg=o.quando==='urgente';
+    const dati={id:voce,commento:cid,titolo:o.titolo||('Richiesta · '+o.nomeApp),progetto:o.app,testo:testo,il:il};
+    if(urg)dati.urgente=true;
+    return {cid:cid,dati:dati,loc:{id:cid,voce:voce,titolo:dati.titolo,progetto:o.app,testo:testo,il:il,urgente:urg}};
+  });
+  const togli=()=>{const r=commentiLocali();pronti.forEach(p=>delete r[p.cid]);salva('centrale_commenti',JSON.stringify(r))};
+  const r=commentiLocali();pronti.forEach(p=>r[p.cid]=p.loc);salva('centrale_commenti',JSON.stringify(r));
+  conta('fatto invia richieste');mostra();
+  conAnnulla(msg,async()=>{
+    const falliti=[];
+    for(const p of pronti){try{const w=await scriviRisposta(p.cid,p.dati,p.dati.urgente?'Richiesta urgente di Otto':'Richiesta di Otto');if(!w.ok)throw 0}catch(e){falliti.push(p)}}
+    if(falliti.length){
+      const r2=commentiLocali();falliti.forEach(p=>delete r2[p.cid]);salva('centrale_commenti',JSON.stringify(r2));
+      if(o2&&o2.ripristina)o2.ripristina(falliti.map(p=>p.dati));
+      conta('errore invio richieste');toast('Non sono riuscito a inviare '+(falliti.length>1?falliti.length+' richieste':'una richiesta')+'. Sono ancora nella lista.',false);mostra();
+    }
+  },()=>{togli();if(o2&&o2.annulla)o2.annulla();conta('annullato richieste');mostra()});
+  return true;
+}
+function inviaLista(){
+  const l=listaRich();
+  if(String(BOZZE.rtesto||'').trim()){if(!aggiungiRich())return}
+  const items=listaRich();
+  if(!items.length){toast('La lista è vuota. Scrivi prima cosa vuoi.',false);FOCUS='rtesto';mostra();return}
+  const copia=items.slice();
+  salvaLista([]);
+  const rimetti=()=>{salvaLista(copia.concat(listaRich()));mostra()};
+  if(inviaRichieste(items,items.length>1?items.length+' richieste inviate':'Richiesta inviata',{
+    annulla:rimetti,
+    ripristina:fall=>{const nomi=new Set(fall.map(d=>d.testo));salvaLista(copia.filter(c=>nomi.has(marca(c)+c.testo)).concat(listaRich()))}})){
+    mostra();
+  }else{salvaLista(copia)}
 }
 
 // ---------- Schermate ----------
@@ -500,6 +590,7 @@ function aggTxt(d){return (d.letto||d.aggiornato)?'Aggiornata '+quando(d.letto||
 function avvisoHtml(d){
   if(TUT_APERTO)return '';
   // «Il Lenovo non risponde» ora sta nei riquadri Stato e Lenovo, non serve un avviso in più
+  if(NUOVAVER)return '<div class="avviso"><b>C\'è una versione nuova ('+esc(NUOVAVER)+')</b><p>Stai usando la '+VERSIONE+'. Aggiorna per avere quella giusta.</p><button class="sec ev" data-a="ricarica" data-n="aggiorna versione">Aggiorna l\'app</button></div>';
   if(OFF)return '<div class="avviso"><b>Sei offline</b><p>Vedi gli ultimi dati salvati.</p><button class="sec" data-a="aggiorna" data-n="riprova">Riprova</button></div>';
   if(leggi(LS_KEY)&&supNotif()&&NOTIF==='spente')return '<div class="avviso"><b>Notifiche spente</b><p>Così non ti avviso quando serve te.</p><button class="sec" data-a="attiva" data-n="attiva notifiche avviso">Attiva le notifiche</button></div>';
   return '';
@@ -588,12 +679,31 @@ function daProvare(d){
   return (d.dafare||[]).filter(v=>!fl[v.id]&&(v.prova||(/\d+\.\d+/.test(v.titolo||'')&&/\bprova\b/i.test(v.titolo||''))));
 }
 function chiediHtml(primario){
-  const ult=commenti().filter(c=>c.voce==='richiesta').pop();
-  return '<div class="scheda"><h2>💬 Chiedi a Claude</h2>'
-    +(ult?'<div class="st">«'+esc(corto(ult.testo,60))+'» · <b class="'+esc(ult.stato)+'">'+esc(statoRich(ult))+'</b></div>':'<p class="nota">Scrivi una richiesta normale: diventa un lavoro per il Lenovo e la risposta la vedi qui.</p>')
-    +'<textarea class="campo" rows="1" maxlength="1500" data-b="chiedi" placeholder="Scrivi cosa vuoi" aria-label="Scrivi cosa vuoi">'+esc(BOZZE.chiedi||'')+'</textarea>'
-    +'<button class="'+(primario?'pri':'sec ev')+'" data-a="chiedi" data-n="invia richiesta"'+(primario?'':' style="margin-top:8px;width:100%"')+'>Invia a Claude</button>'
+  const ult=commenti().filter(c=>c.voce==='richiesta'||c.voce==='emergenza').pop(),nl=listaRich().length;
+  return '<div class="scheda"><h2>✍️ Scrivi cosa vuoi</h2>'
+    +(ult?'<div class="st">«'+esc(corto(ult.testo,60))+'» · <b class="'+esc(ult.stato)+'">'+esc(statoRich(ult))+'</b></div>':'<p class="nota">Scegli l\'app, scrivi o detta, poi «Urgente» oppure «Giro dei 14 giorni». La risposta la vedi qui.</p>')
+    +'<button class="'+(primario?'pri':'sec ev')+'" data-a="vai" data-v="scrivi" data-n="scrivi cosa vuoi"'+(primario?'':' style="margin-top:8px;width:100%"')+'>'+(nl?'Continua la lista ('+nl+')':'Scrivi una richiesta')+'</button>'
     +(commenti().length?'<div class="opz"><button class="sec" data-a="vai" data-v="richieste" data-n="le tue richieste">Le tue richieste</button></div>':'')+'</div>';
+}
+function vScrivi(d){
+  const prj=listaProgetti(d).slice().sort((a,b)=>String(a.nome).localeCompare(b.nome));
+  if(BOZZE.rapp===undefined)BOZZE.rapp=leggi('centrale_ult_app')||'';
+  const l=listaRich(),ult=l.length;
+  const opt=prj.map(x=>'<option value="'+esc(x.id)+'"'+(BOZZE.rapp===x.id?' selected':'')+'>'+esc(x.nome)+'</option>').join('');
+  return '<p class="sub">Scegli l\'app, scrivi o detta, poi invia. Più richieste insieme = una sola lista.</p>'
+    +'<div class="scheda"><div class="lab" style="margin-top:0">Per quale app?</div>'
+    +'<select class="campo" data-b="rapp" aria-label="Per quale app"><option value="">Scegli l\'app…</option>'+opt+(prj.some(x=>x.id==='sistema-pc')?'':'<option value="sistema-pc"'+(BOZZE.rapp==='sistema-pc'?' selected':'')+'>Altro / non so</option>')+'</select>'
+    +'<div class="lab">Cosa vuoi?</div>'
+    +'<textarea class="campo" rows="3" maxlength="1200" data-b="rtesto" placeholder="Scrivi cosa vuoi" aria-label="Cosa vuoi">'+esc(BOZZE.rtesto||'')+'</textarea>'
+    +'<p class="mic">🎤 Per dettare a voce tocca il microfono sulla tastiera.</p>'
+    +'<div class="lab">Quando?</div><div class="scelta">'
+    +'<button class="sec'+(RQ.quando==='urgente'?' on':'')+'" data-a="quando" data-v="urgente" data-n="quando urgente">🔴 Urgente</button>'
+    +'<button class="sec'+(RQ.quando==='giro'?' on':'')+'" data-a="quando" data-v="giro" data-n="quando giro">📅 Giro dei 14 giorni</button></div>'
+    +'<p class="nota">'+(RQ.quando==='urgente'?'Il Lenovo la fa subito, davanti a tutto.':'Il Lenovo la valuta e la mette nel prossimo giro.')+'</p>'
+    +(ult?'<div class="lista-r"><div class="lab">Nella lista ('+ult+')</div>'+l.map((c,i)=>'<div class="it"><div class="t">'+esc(corto(c.testo,80))+'<small>'+esc(c.nomeApp)+' · '+(c.quando==='urgente'?'Urgente':'Giro dei 14 giorni')+'</small></div><button class="sec" data-a="togli" data-i="'+i+'" data-n="togli dalla lista" aria-label="Togli dalla lista">✕</button></div>').join('')+'</div>':'')
+    +'<button class="sec" style="width:100%;margin-top:8px" data-a="aggiungi" data-n="aggiungi alla lista">＋ Aggiungi alla lista</button>'
+    +'<button class="pri'+(RQ.quando==='urgente'&&!ult?' ross':'')+'" data-a="invialista" data-n="invia lista">Invia'+(ult>1?' tutte ('+ult+')':'')+'</button></div>'
+    +(commenti().length?'<div class="opz"><button class="sec" data-a="vai" data-v="richieste" data-n="le tue richieste da scrivi">Le tue richieste</button></div>':'');
 }
 function vHome(d){
   const c=conti(),nd=c.dom.length,nf=c.ft.length,P=problemi(d),sg=statoGenerale(P);
@@ -610,6 +720,10 @@ function vHome(d){
     +'<span class="big">'+(nf?nf+(nf===1?' cosa':' cose'):'Niente')+'</span>'
     +(sez.length?'<span>'+sez.map(x=>'<span class="chip'+(x[0]==='urgente'||x[0]==='problema'?' r':'')+'">'+x[1].replace(/^\S+\s/,'')+' '+x[2]+'</span>').join('')+'</span>':'<span class="rg">Non ti serve fare niente adesso.</span>')
     +(prov.length?'<span class="rg">🆕 '+(prov.length===1?'1 app pronta da provare':prov.length+' app pronte da provare')+'</span>':'')+'</button>';
+  // riassunto della settimana
+  const fs=righeFatti(fattiSett(d)),sv=servonoATe(d);
+  h+='<button class="bh" data-a="vai" data-v="settimana" data-n="blocco settimana"><span class="tt"><span>📊 Riassunto della settimana</span><span>›</span></span>'
+    +'<span class="rg">'+(fs.length?'Uscite: <b>'+fs.length+(fs.length===1?' cosa':' cose')+'</b>':'Niente di nuovo questa settimana')+' · Per te: <b>'+Math.min(sv.length,5)+(sv.length>5?'+':'')+'</b></span></button>';
   // d) solo se servono: le domande
   if(nd)h+='<div class="bh giallo"><span class="tt"><span>❓ Domande per te</span></span><span class="big">'+nd+(nd===1?' domanda':' domande')+'</span>'
     +'<button class="pri" data-a="rispondi" data-n="rispondi alla prima">Rispondi alla prima</button></div>';
@@ -637,21 +751,39 @@ function chiudiProblema(el){
   const n=nascosti();n[k]=Date.now();salvaNascosti(n);mostra();conta('fatto problema');
   conAnnulla('Problema chiuso',()=>segnalaFatto(id,true),()=>{const x=nascosti();delete x[k];salvaNascosti(x);conta('annullato problema');mostra()});
 }
+function versioneProva(v){return String(v.versione||'')||versioneDi(v.titolo)||versioneDi((v.passi||[]).join(' '))}
 function vProvare(d){
   const l=daProvare(d);
   if(!l.length)return vuoto('🆕','Nessuna app da provare','Quando un\'app ha una versione nuova da provare la trovi qui.','Aggiorna','aggiorna','aggiorna da provare');
-  return '<p class="sub">Apri l\'app, guarda quello che c\'è scritto e poi tocca «Segna fatto».</p>'+l.map(v=>{
-    const link=v.link||linkDi(v.dove),ver=(String(v.versione||'')||((v.titolo||'').match(/\d+\.\d+(\.\d+)?/)||[''])[0]);
-    return '<div class="scheda"><h2>🆕 '+esc(titoloCorto(v))+'</h2>'+(ver?'<p class="nota">Versione '+esc(ver)+'</p>':'')
+  return '<p class="sub">Apri l\'app, guarda cosa controllare e poi scegli: «Provato, ok» oppure «C\'è un problema».</p>'+l.map(v=>{
+    const link=v.link||linkDi(v.dove),ver=versioneProva(v);
+    const ultimo=commenti().filter(c=>c.voce===v.id).pop();
+    return '<div class="scheda" data-k="'+esc(v.id)+'" data-g="'+esc(v.progetto||'')+'" data-t="'+esc(titoloCorto(v))+'" data-ver="'+esc(ver)+'"><h2>🆕 '+esc(titoloCorto(v))+'</h2>'
+      +'<p class="nota">'+(ver?'Versione <span class="ver">'+esc(ver)+'</span>':'Versione non scritta: controllala nell\'app (Altro, in fondo).')+'</p>'
       +((v.passi||[]).length?'<div class="lab">Cosa aprire</div>'+(v.passi||[]).map((t,i)=>'<p>'+(i+1)+'. '+esc(String(t).replace(/^\d+\.\s*/,''))+'</p>').join(''):'')
       +(v.controlla?'<div class="lab">Cosa controllare</div><p>'+esc(v.controlla)+'</p>':'')
       +(link?'<a class="tasto-gr" href="'+esc(link)+'" target="_blank" rel="noopener" data-n="apri app da provare">Apri l\'app</a>':'')
-      +'<div class="opz"><button class="sec fatto" data-a="fatto" data-f="'+esc(v.id)+'" data-n="provata">✓ Segna fatto</button></div>'+comHtml(v.id,titoloCorto(v),v.progetto)+'</div>';
+      +(ultimo?statoHtml(ultimo):'')
+      +(SCRIVI['ko:'+v.id]?'<div class="tx"><textarea class="campo" rows="2" maxlength="1200" data-b="k:'+esc(v.id)+'" placeholder="Cosa non va?" aria-label="Cosa non va">'+esc(BOZZE['k:'+v.id]||'')+'</textarea><button class="sec ev" data-a="inviako" data-n="invia problema prova">Invia il problema</button></div>'
+        :'<div class="opz"><button class="sec fatto" data-a="fatto" data-f="'+esc(v.id)+'" data-n="provato ok">✓ Provato, ok</button><button class="sec" data-a="provako" data-f="'+esc(v.id)+'" data-n="c e un problema">⚠ C\'è un problema</button></div>')+'</div>';
   }).join('');
 }
+function richCard(c){
+  const p=passoRich(c),v=versioneDi(c.risposta);
+  const tipo=c.urgente||c.voce==='emergenza'?'🔴 Urgente':c.giro?'📅 Giro dei 14 giorni':'';
+  return '<div class="scheda rq"><p class="rt">'+esc(corto(c.testo,140))+'</p>'
+    +'<p class="rm">'+esc(nomeProg(DATI||{},c.progetto))+(tipo?' · '+tipo:'')+' · '+quando(c.il)+'</p>'
+    +'<div class="passi4">'+PASSI_R.map((_,i)=>'<i class="'+(i<p?'on':'')+'"></i>').join('')+'</div>'
+    +'<div class="pn">'+PASSI_R.map((n,i)=>'<span'+(i===p-1?' style="color:var(--ok);font-weight:700"':'')+'>'+n+'</span>').join('')+'</div>'
+    +'<p class="st">'+esc(statoRich(c))+(c.stato==='risolto'&&v&&!String(c.risposta).includes(v)?' <span class="ver">versione '+esc(v)+'</span>':'')+'</p></div>';
+}
 function vRichieste(){
-  const s=storicoHtml();
-  return s?s.replace('<details ','<details open '):vuoto('💬','Nessuna richiesta','Scrivi cosa vuoi in Home: la richiesta e la risposta le ritrovi qui.','Vai alla Home','home','vai home da richieste');
+  const l=commenti().reverse();
+  if(!l.length)return vuoto('💬','Nessuna richiesta','Scrivi cosa vuoi: la richiesta e la risposta le ritrovi qui.','Scrivi cosa vuoi','scrivi','scrivi da richieste');
+  const aperte=l.filter(c=>c.stato!=='risolto'),chiuse=l.filter(c=>c.stato==='risolto');
+  return '<p class="sub">Ricevuta → valutata → in lavorazione → fatta.</p>'+(aperte.length?'<div class="lab">In corso ('+aperte.length+')</div>'+aperte.slice(0,20).map(richCard).join(''):'')
+    +(chiuse.length?'<div class="lab">Fatte ('+chiuse.length+')</div>'+chiuse.slice(0,15).map(richCard).join(''):'')
+    +'<button class="pri" data-a="vai" data-v="scrivi" data-n="scrivi da richieste">Scrivi un\'altra richiesta</button>';
 }
 function domandaHtml(d,q,primo){
   const opz=(q.opzioni&&q.opzioni.length)?q.opzioni:['Sì','No'];
@@ -663,7 +795,9 @@ function domandaHtml(d,q,primo){
 function vDomande(d){
   const dq=conti().dom;
   if(!dq.length)return vuoto('💬','Nessuna domanda','Tutto a posto: non devi rispondere a niente. Se arriva una domanda ti avviso.','Aggiorna','aggiorna','aggiorna da domande');
-  return '<p class="sub">'+(dq.length===1?'Una domanda aspetta te.':dq.length+' domande aspettano te.')+'</p>'+dq.map((q,i)=>domandaHtml(d,q,i===0)).join('');
+  // una domanda per volta: dopo la risposta compare la successiva
+  return '<p class="sub">'+(dq.length===1?'Una domanda aspetta te.':dq.length+' domande aspettano te, una per volta.')+'</p>'+domandaHtml(d,dq[0],true)
+    +(dq.length>1?'<p class="dom-altre">Dopo questa: '+(dq.length-1)+(dq.length===2?' altra domanda.':' altre domande.')+'</p>':'');
 }
 function voceHtml(v){
   return '<div class="voce"><details data-p="v:'+esc(v.id)+'"><summary><span>'+iconaDi(v)+'</span><span class="t">'+esc(titoloCorto(v))+'</span><span class="m">'+esc(tempoDi(v))+'</span></summary>'
@@ -720,11 +854,62 @@ function vProgetto(d){
     if(qd&&qd.punto)h+='<div class="lab">A che punto siamo</div><p>'+esc(qd.punto)+'</p>';
     if(qd&&(qd.parte||[]).length)h+='<div class="lab">Cosa ne fa parte</div>'+qd.parte.map(t=>'<p>• '+esc(t)+'</p>').join('');
     if(!qd&&(x.dove||[]).length)h+='<div class="lab">Dove siamo</div>'+x.dove.map(t=>'<p>'+esc(t)+'</p>').join('');
+    h+=settimanaApp(d,x.id);
     if(mie.length)h+='<details class="det" data-p="'+esc(x.id)+'"><summary data-n="ultimi lavori progetto">Ultimi lavori ('+Math.min(5,mie.length)+')</summary>'+mie.slice(0,5).map(l=>lavoroHtml(d,l,false)).join('')+'</details>';
     // su ogni progetto si può scrivere un commento (diventa un lavoro per quel progetto)
     h+=comHtml('progetto-'+x.id,x.nome,x.id);
     h+='</div>';
   });
+  return h;
+}
+// ---------- Cronologia e riassunto della settimana ----------
+const GIORNI=7;
+function fattiSett(d,id){
+  const lim=Date.now()-GIORNI*864e5;
+  return (d.lavori||[]).filter(l=>l.stato==='fatto'&&dataDi(l)>=lim&&(!id||l.progetto===id)).sort((a,b)=>dataDi(b)-dataDi(a));
+}
+const versioneLav=l=>l.versione||versioneDi(l.esito)||versioneDi(l.titolo);
+// una riga in parole semplici per lavoro; i doppioni (stessa frase) si contano una volta
+function righeFatti(l){
+  const visti=new Set(),out=[];
+  l.forEach(x=>{const t=corto(x.esito||breve(x.titolo),110);if(!t||visti.has(t))return;visti.add(t);out.push({t:t,v:versioneLav(x)})});
+  return out;
+}
+function rigaFatto(r){return '<p>• '+esc(r.t)+(r.v&&!r.t.includes(r.v)?'<span class="ver">'+esc(r.v)+'</span>':'')+'</p>'}
+function settimanaApp(d,id){
+  const r=righeFatti(fattiSett(d,id));
+  if(!r.length)return '';
+  return '<details class="det" data-p="sett:'+esc(id)+'"><summary data-n="cosa fatto questa settimana">Fatto questa settimana ('+Math.min(5,r.length)+')</summary>'+r.slice(0,5).map(rigaFatto).join('')+'</details>';
+}
+function vCronologia(d){
+  const prj=listaProgetti(d),f=fattiSett(d);
+  if(!f.length)return vuoto('🗓️','Questa settimana niente di nuovo','Quando il Lenovo finisce un lavoro lo trovi qui, con il numero di versione.','Aggiorna','aggiorna','aggiorna da cronologia');
+  let h='<p class="sub">Gli ultimi 7 giorni, app per app.</p>';
+  prj.forEach(x=>{
+    const r=righeFatti(fattiSett(d,x.id));
+    if(r.length)h+='<div class="scheda sett"><h2>'+esc(x.nome)+'</h2>'+r.slice(0,6).map(rigaFatto).join('')+'</div>';
+  });
+  const altri=righeFatti(f.filter(l=>!prj.some(x=>x.id===l.progetto)));
+  if(altri.length)h+='<div class="scheda sett"><h2>Altro</h2>'+altri.slice(0,6).map(rigaFatto).join('')+'</div>';
+  return h;
+}
+// cosa serve da Otto, in ordine di importanza (max 5)
+function servonoATe(d){
+  const c=conti(),out=[];
+  c.dom.forEach(q=>out.push({t:'Rispondi: '+corto(q.testo,70),v:'domande'}));
+  const ord=['urgente','problema','non urgente','da leggere','piu avanti'];
+  c.ft.slice().sort((a,b)=>ord.indexOf(sezioneDi(a))-ord.indexOf(sezioneDi(b))).filter(v=>sezioneDi(v)!=='piu avanti').forEach(v=>out.push({t:(daProvare(d).includes(v)?'Prova: ':'')+titoloCorto(v),v:daProvare(d).includes(v)?'provare':'dafare'}));
+  return out;
+}
+function vSettimana(d){
+  const f=fattiSett(d),rf=righeFatti(f),sv=servonoATe(d);
+  const minuti=f.reduce((s,l)=>s+(+l.min||0),0);
+  let h='<p class="sub">Gli ultimi 7 giorni.</p>';
+  h+='<div class="scheda sett"><h2>✅ Cosa è uscito</h2>'+(rf.length?rf.slice(0,8).map(rigaFatto).join('')+(rf.length>8?'<p class="nota">e altre '+(rf.length-8)+'</p>':''):'<p>Niente di nuovo.</p>')
+    +'<button class="sec" data-a="vai" data-v="cronologia" data-n="cronologia">Vedi app per app</button></div>';
+  h+='<div class="scheda sett"><h2>✋ Cosa serve da te</h2>'+(sv.length?sv.slice(0,5).map(x=>'<p>• '+esc(x.t)+'</p>').join('')+(sv.length>5?'<p class="nota">e altre '+(sv.length-5)+' (le trovi in «Da fare tu»)</p>':'')+'<button class="sec" data-a="vai" data-v="dafare" data-n="settimana apri da fare">Apri «Da fare tu»</button>':'<p>Niente. Non ti serve fare niente.</p>')+'</div>';
+  if(f.length&&minuti>0)h+='<div class="scheda sett"><h2>⚙️ Lavori automatici</h2><p>'+f.length+(f.length===1?' lavoro fatto':' lavori fatti')+' · circa '+(minuti<90?Math.round(minuti)+' minuti':Math.round(minuti/60*10)/10+' ore')+' di lavoro del Lenovo.</p></div>';
+  else if(d.consumi&&d.consumi.lavori)h+='<div class="scheda sett"><h2>⚙️ Lavori automatici</h2><p>Oggi: '+d.consumi.lavori+(d.consumi.lavori===1?' lavoro':' lavori')+'.</p></div>';
   return h;
 }
 function vLavori(d){
@@ -737,9 +922,10 @@ function vLavori(d){
   else if(pc&&pc.lavoro===false)h+='<div class="scheda pc no"><div class="gr">🟢 Puoi spegnere il PC</div><p>'+esc(pc.nota||'Nessun lavoro da fare.')+'</p></div>';
   else h+='<div class="scheda pc"><div class="gr">⚪ PC: stato non noto</div><p>Aspetta il prossimo controllo.</p></div>';
   const prob=lavAll.filter(l=>l.stato==='problema'&&(Date.now()-new Date(l.fine||l.il||0))<6*3600*1000).slice(0,3);
-  const inc=lavAll.filter(l=>l.stato==='coda'||l.stato==='corso');
+  // la coda non mostra mai lavori già fatti (codaVera)
+  const inc=lavAll.filter(l=>l.stato==='corso').concat(codaVera(d).sort((a,b)=>new Date(a.il||0)-new Date(b.il||0)));
   if(prob.length)h+='<div class="scheda"><h2>Problemi recenti</h2>'+prob.map(l=>lavoroHtml(d,l,true)).join('')+'</div>';
-  if(inc.length)h+='<div class="scheda"><h2>In corso</h2>'+inc.slice(0,5).map(l=>lavoroHtml(d,l,true)).join('')+'</div>';
+  if(inc.length)h+='<div class="scheda"><h2>Adesso e in coda</h2>'+inc.slice(0,8).map(l=>lavoroHtml(d,l,true)).join('')+'</div>';
   h+='<details class="scheda sez" data-p="s:ultimi"'+(inc.length||prob.length?'':' open')+'><summary data-n="ultimi lavori">Ultimi lavori</summary><div class="corpo">'+(lavAll.length?lavAll.slice(0,15).map(l=>lavoroHtml(d,l,true)).join(''):'<p>Ancora nessun lavoro. Quando il Lenovo ne fa uno lo vedi qui.</p><button class="sec" data-a="aggiorna" data-n="aggiorna da lavori">Aggiorna</button>')+'</div></details>';
   const rp=d.report||null;
   if(rp&&((rp.righe||[]).length||(rp.scelte||[]).length)){
@@ -754,6 +940,8 @@ function rigaProvare(d){const n=d?daProvare(d).length:0;return n?'<button class=
 function vAltro(){
   const d=DATI;
   return (d?chiediHtml(false):'')
+    +'<button class="riga" data-a="vai" data-v="settimana" data-n="settimana da altro">Riassunto della settimana<span>›</span></button>'
+    +'<button class="riga" data-a="vai" data-v="cronologia" data-n="cronologia da altro">Cosa è stato fatto questa settimana<span>›</span></button>'
     +'<button class="riga" data-a="come" data-n="come funziona">Come funziona<span>›</span></button>'
     +'<button class="riga" data-a="vai" data-v="novita" data-n="novita"><div>Novità'+(nuovoDaVedere()?'<i class="nuovo"></i>':'')+'</div><span>›</span></button>'
     +'<button class="riga" data-a="vai" data-v="impostazioni" data-n="impostazioni">Impostazioni<span>›</span></button>'
@@ -765,13 +953,13 @@ function vAltro(){
     +'<p class="versione">Centrale, versione '+VERSIONE+'</p>';
 }
 const NOVITA=[
-  'Home in 3 riquadri: Stato (verde, giallo o rosso), Lenovo ora, Da fare tu.',
-  'Tocca Stato: ogni problema ha una scheda con cosa non va, cosa faccio io, i tuoi passi e «Fatto».',
-  'Nuovo tasto rosso «Qualcosa non va» sempre in alto: la richiesta va in cima alla coda.',
-  'Nuovo «Chiedi a Claude» in Home e in Altro: scrivi cosa vuoi e vedi la risposta qui.',
-  'Progetti in ordine di colore, con ricerca; un tocco apre la scheda.',
-  'Nuovo: «App pronte da provare» in Da fare tu e in Altro.',
-  'Meno notifiche: solo se servi tu o c\'è un problema vero.'];
+  'Nuovo «Scrivi cosa vuoi»: scegli l\'app, scrivi o detta, poi «Urgente» o «Giro dei 14 giorni». Più richieste = una sola lista.',
+  'Ogni richiesta ha il suo stato: ricevuta, valutata, in lavorazione, fatta (con la versione).',
+  'App da provare: «Provato, ok» oppure «C\'è un problema» con un commento. La versione è sempre scritta.',
+  'Nuovo «Riassunto della settimana» in Home e «Cosa è stato fatto» app per app.',
+  'Le domande arrivano una per volta, con risposta a un tocco.',
+  'La coda del Lenovo non mostra più lavori già fatti.',
+  'Se la versione in uso non è l\'ultima, ti avviso e basta un tocco per aggiornare.'];
 function vNovita(){return '<p class="sub">Cosa cambia nella versione '+VERSIONE+'.</p><div class="scheda"><ul class="novita" style="margin:0;padding-left:20px">'+NOVITA.map(t=>'<li>'+esc(t)+'</li>').join('')+'</ul></div>'}
 function vImpostazioni(){
   const sup=supNotif(),on=sup&&Notification.permission==='granted'&&NOTIF==='ok';
@@ -817,7 +1005,7 @@ function mostra(){
   else if(VISTA==='chiave')h=vChiave();
   else if(!d)h=vBlocco();
   else if(VISTA==='richieste')h=vRichieste();
-  else h={home:vHome,domande:vDomande,dafare:vDaFare,progetti:vProgetti,progetto:vProgetto,problemi:vProblemi,provare:vProvare,lavori:vLavori}[VISTA](d);
+  else h={home:vHome,domande:vDomande,dafare:vDaFare,progetti:vProgetti,progetto:vProgetto,problemi:vProblemi,provare:vProvare,lavori:vLavori,scrivi:vScrivi,settimana:vSettimana,cronologia:vCronologia}[VISTA](d);
   const a=document.activeElement,fk=a&&a.dataset&&a.dataset.b,pos=fk&&a.selectionStart;
   $('vista').innerHTML=h;
   document.querySelectorAll('#vista details[data-p]').forEach(e=>{if(e.dataset.p in APERTI)e.open=APERTI[e.dataset.p]});
@@ -851,7 +1039,7 @@ function indietro(){const v=PILA.pop()||RADICE||'home';vai(v,{indietro:1})}
 const SCHEDE=[
   ['🏠','A cosa serve','In un colpo d\'occhio: se va tutto bene, cosa fa il Lenovo e cosa serve da te.',''],
   ['👆','La cosa che fai di più','Tocca il riquadro Stato: vedi i problemi e come risolverli, un passo alla volta.','<div class="esempio" style="background:var(--ok)">✅ Tutto a posto</div>'],
-  ['🚨','Se qualcosa non va','Tocca il tasto rosso in alto, o scrivi cosa vuoi in «Chiedi a Claude». Il resto è in «Altro».','<div class="esempio" style="background:var(--ko)">⚠ Qualcosa non va</div>']];
+  ['🚨','Se qualcosa non va','Tocca il tasto rosso in alto, o scrivi cosa vuoi in «Scrivi cosa vuoi». Il resto è in «Altro».','<div class="esempio" style="background:var(--ko)">⚠ Qualcosa non va</div>']];
 let ti=0;
 function tutorial(i){
   ti=i;TUT_APERTO=true;const s=SCHEDE[i];$('tutorial').hidden=false;
@@ -895,8 +1083,21 @@ const AZ={
   apriprog:el=>{PROG_SEL=el.dataset.v;vai('progetto')},
   tornaprog:()=>vai('progetti'),
   probfatto:el=>chiudiProblema(el),
-  chiedi:()=>{const t=String(BOZZE.chiedi||'').trim();if(!t){toast('Scrivi prima cosa vuoi.',false);FOCUS='chiedi';mostra();return}
-    inviaTesto({voce:'richiesta',titolo:'Richiesta',progetto:'sistema-pc',testo:t,bozza:'chiedi',nome:'richiesta',msg:'Richiesta inviata'})},
+  quando:el=>{RQ.quando=el.dataset.v;mostra()},
+  aggiungi:()=>{if(aggiungiRich()){toast('Aggiunta alla lista. Scrivi la prossima o tocca Invia.',false);FOCUS='rtesto';mostra()}},
+  togli:el=>{const l=listaRich();l.splice(+el.dataset.i,1);salvaLista(l);mostra()},
+  invialista:()=>inviaLista(),
+  scrivi:()=>vai('scrivi'),
+  provako:el=>{SCRIVI['ko:'+el.dataset.f]=1;FOCUS='k:'+el.dataset.f;mostra()},
+  inviako:el=>{
+    const box=el.closest('[data-k]'),id=box.dataset.k,t=(BOZZE['k:'+id]||'').trim();
+    if(!t){toast('Scrivi in breve cosa non va.',false);FOCUS='k:'+id;mostra();return}
+    const ver=box.dataset.ver,app=box.dataset.g||'sistema-pc';
+    const testo='Ho provato '+box.dataset.t+(ver?' (versione '+ver+')':'')+' e c\'è un problema: '+t;
+    const bozza=t;delete BOZZE['k:'+id];delete SCRIVI['ko:'+id];
+    inviaRichieste([{app:app,nomeApp:nomeProg(DATI||{},app),testo:testo,quando:'giro',voce:id,titolo:box.dataset.t}],'Problema inviato',{annulla:()=>{BOZZE['k:'+id]=bozza;SCRIVI['ko:'+id]=1},ripristina:()=>{BOZZE['k:'+id]=bozza;SCRIVI['ko:'+id]=1}});
+  },
+  ricarica:async()=>{try{const rs=await navigator.serviceWorker.getRegistrations();await Promise.all(rs.map(r=>r.unregister()));const ks=await caches.keys();await Promise.all(ks.map(k=>caches.delete(k)))}catch(e){}location.reload()},
   riprova:el=>inviaTesto({voce:'richiesta',titolo:'Riprova un lavoro',progetto:el.dataset.g||'sistema-pc',testo:'Riprova il lavoro «'+el.dataset.v+'» che non è riuscito. Fallo in piccolo se era troppo grande.',bozza:'_riprova',nome:'riprova lavoro',msg:'Ho chiesto di riprovare'}),
   sos:()=>apriSos(),
   sosesempio:el=>{const t=$('sos-t');t.value=el.textContent+(t.value.trim()?': '+t.value.trim():': ');t.focus()},
@@ -923,7 +1124,7 @@ document.addEventListener('click',e=>{
   if(el.dataset.go==='come'){tutorial(0);return}
   const f=AZ[el.dataset.a];if(f)f(el);
 });
-document.addEventListener('input',e=>{const t=e.target;if(t.dataset&&t.dataset.b){BOZZE[t.dataset.b]=t.value;if(t.dataset.b==='cerca')mostra()}});
+['input','change'].forEach(ev=>document.addEventListener(ev,e=>{const t=e.target;if(t.dataset&&t.dataset.b){BOZZE[t.dataset.b]=t.value;if(t.dataset.b==='cerca'&&ev==='input')mostra()}}));
 
 // ---------- Caricamento dati ----------
 async function carica(){
@@ -962,6 +1163,17 @@ async function carica(){
 }
 function disegna(d,offline){d.dafare=maturi(d.dafare||[]);rinomina(d);DATI=d;OFF=offline;mostra();}
 
+// controlla online che la versione in uso sia l'ultima pubblicata
+let NUOVAVER='';
+async function controllaVersione(){
+  try{
+    const r=await fetch('index.html?v='+Date.now(),{cache:'no-store'});if(!r.ok)return;
+    const m=(await r.text()).match(/const VERSIONE='([\d.]+)'/);
+    const v=m?m[1]:'';if(v!==NUOVAVER&&v!==VERSIONE){NUOVAVER=v;mostra()}else if(v===VERSIONE&&NUOVAVER){NUOVAVER='';mostra()}
+  }catch(e){}
+}
+setTimeout(controllaVersione,3000);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)controllaVersione()});
 conta('apertura');conta('schermata home');
 setTimeout(inviaUso,8000);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden){carica();inviaUso()}});

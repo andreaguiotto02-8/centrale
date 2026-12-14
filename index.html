@@ -207,7 +207,7 @@ select.campo{padding:0 10px}
 <div id="toast" hidden role="status"><span id="toast-t"></span><button id="toast-annulla" data-n="annulla">Annulla</button></div>
 
 <script>
-const VERSIONE='1.24.0';
+const VERSIONE='1.25.0';
 const VAPID_PUB='BOIfocWHaJA493Tvdz_0UhBcHXNrXdMZsYifqY-I--NE7Uf43nd5FfDTxAbTLnAcTxLY70YFsMK7McqT29o5xqM';
 const REPO='andreaguiotto02-8/centrale-data';
 const FILE='stato.json';
@@ -473,17 +473,24 @@ function commenti(){
   const miei=Object.values(commentiLocali()).filter(c=>!noti.has(c.id)).map(c=>Object.assign({stato:'inviato'},c));
   return server.concat(miei).map(c=>Object.assign({},c,{testo:pulisciTesto(c.testo),giro:/^\[\[QUANDO GIRO/.test(String(c.testo||''))})).sort((a,b)=>new Date(a.il)-new Date(b.il));
 }
+// Commento già gestito (letto o risolto, con risposta): la risposta si vede una volta in «Novità», poi resta solo in Cronologia.
+const gestito=c=>c.voce!=='richiesta'&&!!c.risposta&&(c.stato==='letto'||c.stato==='risolto');
+const rispVisteL=()=>{try{return JSON.parse(leggi('centrale_risp_viste')||'[]')}catch(e){return []}};
+const rispNuove=()=>{const v=new Set(rispVisteL());return commenti().filter(c=>gestito(c)&&!v.has(c.id))};
 function statoHtml(c){return '<div class="st"><b class="'+esc(c.stato)+'">'+(STATI[c.stato]||'Letto')+'</b>'+(c.risposta?' · '+esc(c.risposta):' · «'+esc(c.testo)+'»')+'</div>'}
 function comHtml(voce,titolo,progetto){
-  const ultimo=commenti().filter(c=>c.voce===voce).pop();
+  const ultimo=commenti().filter(c=>c.voce===voce&&!gestito(c)).pop();
   return '<div class="com" data-c="'+esc(voce)+'" data-t="'+esc(titolo)+'" data-g="'+esc(progetto||'')+'">'+(ultimo?statoHtml(ultimo):'')
     +(SCRIVI[voce]?'<div class="tx"><textarea class="campo" rows="1" maxlength="1500" data-b="c:'+esc(voce)+'" placeholder="Scrivi qui">'+esc(BOZZE['c:'+voce]||'')+'</textarea><button class="sec ev" data-a="inviacom" data-n="invia commento">Invia commento</button></div>'
       :'<button class="sec" data-a="apricom" data-n="scrivi commento">💬 Scrivi un commento</button>')+'</div>';
 }
 function storicoHtml(){
-  const l=commenti().reverse();if(!l.length)return '';
-  return '<details class="scheda sez storico" data-p="s:commenti"><summary data-n="storico commenti">💬 I tuoi commenti <span class="n">('+l.length+')</span></summary><div class="corpo">'
-    +l.slice(0,30).map(c=>'<div class="voce"><p><b>'+esc(c.titolo)+'</b></p><p>«'+esc(c.testo)+'»</p><div class="st"><b class="'+esc(c.stato)+'">'+(STATI[c.stato]||'Letto')+'</b>'+(c.risposta?' · '+esc(c.risposta):'')+' · '+quando(c.il)+'</div></div>').join('')+'</div></details>';
+  return '';
+}
+function commentiCronologia(){
+  const l=commenti().reverse().filter(gestito);if(!l.length)return '';
+  return '<div class="scheda sett"><h2>I tuoi commenti</h2>'
+    +l.slice(0,30).map(c=>'<div class="voce"><p><b>'+esc(c.titolo)+'</b></p><p>«'+esc(c.testo)+'»</p><div class="st"><b class="'+esc(c.stato)+'">'+(STATI[c.stato]||'Letto')+'</b>'+(c.risposta?' · '+esc(c.risposta):'')+' · '+quando(c.il)+'</div></div>').join('')+'</div>';
 }
 function inviaCommento(box){
   const voce=box.dataset.c;
@@ -883,7 +890,7 @@ function settimanaApp(d,id){
 }
 function vCronologia(d){
   const prj=listaProgetti(d),f=fattiSett(d);
-  if(!f.length)return vuoto('🗓️','Questa settimana niente di nuovo','Quando il Lenovo finisce un lavoro lo trovi qui, con il numero di versione.','Aggiorna','aggiorna','aggiorna da cronologia');
+  if(!f.length&&!commentiCronologia())return vuoto('🗓️','Questa settimana niente di nuovo','Quando il Lenovo finisce un lavoro lo trovi qui, con il numero di versione.','Aggiorna','aggiorna','aggiorna da cronologia');
   let h='<p class="sub">Gli ultimi 7 giorni, app per app.</p>';
   prj.forEach(x=>{
     const r=righeFatti(fattiSett(d,x.id));
@@ -891,7 +898,7 @@ function vCronologia(d){
   });
   const altri=righeFatti(f.filter(l=>!prj.some(x=>x.id===l.progetto)));
   if(altri.length)h+='<div class="scheda sett"><h2>Altro</h2>'+altri.slice(0,6).map(rigaFatto).join('')+'</div>';
-  return h;
+  return h+commentiCronologia();
 }
 // cosa serve da Otto, in ordine di importanza (max 5)
 function servonoATe(d){
@@ -935,7 +942,7 @@ function vLavori(d){
   }else h+='<div class="scheda"><h2>Report</h2><p>Nessun report ancora. Il Lenovo lo scrive dopo i controlli.</p><button class="sec" data-a="aggiorna" data-n="aggiorna da report">Aggiorna</button></div>';
   return h;
 }
-function nuovoDaVedere(){return leggi('centrale_nov')!==VERSIONE}
+function nuovoDaVedere(){return leggi('centrale_nov')!==VERSIONE||rispNuove().length>0}
 function rigaProvare(d){const n=d?daProvare(d).length:0;return n?'<button class="riga" data-a="vai" data-v="provare" data-n="app da provare"><div>🆕 App pronte da provare <b>('+n+')</b></div><span>›</span></button>':''}
 function vAltro(){
   const d=DATI;
@@ -959,8 +966,13 @@ const NOVITA=[
   'Nuovo «Riassunto della settimana» in Home e «Cosa è stato fatto» app per app.',
   'Le domande arrivano una per volta, con risposta a un tocco.',
   'La coda del Lenovo non mostra più lavori già fatti.',
-  'Se la versione in uso non è l\'ultima, ti avviso e basta un tocco per aggiornare.'];
-function vNovita(){return '<p class="sub">Cosa cambia nella versione '+VERSIONE+'.</p><div class="scheda"><ul class="novita" style="margin:0;padding-left:20px">'+NOVITA.map(t=>'<li>'+esc(t)+'</li>').join('')+'</ul></div>'}
+  'Se la versione in uso non è l\'ultima, ti avviso e basta un tocco per aggiornare.',
+  'I commenti già gestiti spariscono da «Da fare tu»: la risposta la vedi qui una volta, poi resta in «Cosa è stato fatto».'];
+function vNovita(){
+  const n=rispNuove();
+  const r=n.length?'<div class="scheda"><h2>Risposte ai tuoi commenti</h2>'+n.slice(0,10).map(c=>'<div class="voce"><p><b>'+esc(c.titolo)+'</b></p><p>'+esc(c.risposta)+'</p></div>').join('')+'<p class="nota">Dopo questa schermata le ritrovi solo in «Cosa è stato fatto».</p></div>':'';
+  return r+'<p class="sub">Cosa cambia nella versione '+VERSIONE+'.</p><div class="scheda"><ul class="novita" style="margin:0;padding-left:20px">'+NOVITA.map(t=>'<li>'+esc(t)+'</li>').join('')+'</ul></div>'}
+function segnaRispViste(){const n=rispNuove();if(!n.length)return;const v=new Set(rispVisteL());n.forEach(c=>v.add(c.id));salva('centrale_risp_viste',JSON.stringify([...v].slice(-200)))}
 function vImpostazioni(){
   const sup=supNotif(),on=sup&&Notification.permission==='granted'&&NOTIF==='ok';
   const t=NOTIF_MSG||(!sup?'Questo telefono non supporta le notifiche (su iPhone installa prima l\'app dalla schermata Home).':on?'Attive su questo telefono.':Notification.permission==='denied'?'Le notifiche sono bloccate: sbloccale dalle impostazioni del telefono per questo sito.':'Ti avviso quando ci sono lavori, problemi o cose da fare.');
@@ -1031,7 +1043,7 @@ function vai(v,opz){
   VISTA=v;
   if(v==='novita'){salva('centrale_nov',VERSIONE)}
   conta('schermata '+v);
-  mostra();window.scrollTo(0,0);
+  mostra();window.scrollTo(0,0);if(v==='novita')setTimeout(segnaRispViste,300);
 }
 function indietro(){const v=PILA.pop()||RADICE||'home';vai(v,{indietro:1})}
 

@@ -207,7 +207,7 @@ select.campo{padding:0 10px}
 <div id="toast" hidden role="status"><span id="toast-t"></span><button id="toast-annulla" data-n="annulla">Annulla</button></div>
 
 <script>
-const VERSIONE='1.25.0';
+const VERSIONE='1.25.1';
 const VAPID_PUB='BOIfocWHaJA493Tvdz_0UhBcHXNrXdMZsYifqY-I--NE7Uf43nd5FfDTxAbTLnAcTxLY70YFsMK7McqT29o5xqM';
 const REPO='andreaguiotto02-8/centrale-data';
 const FILE='stato.json';
@@ -358,7 +358,7 @@ function bloccoColore(f,qd,x,mie){
 }
 // nome mostrato diverso da quello nei dati (la chiave resta la stessa)
 function rinomina(d){[...(d.progetti||[]),...(d.sistemi||[])].forEach(x=>{if(x.nome==='Sistema PC')x.nome='Sistema pulizia'})}
-function nomeProg(d,id){const p=(d.progetti||[]).find(x=>x.id===id);return p?p.nome:(id||'')}
+function nomeProg(d,id){const p=listaProgetti(d).find(x=>x.id===id);return p?p.nome:(id||'')}
 function dotLavoro(st){return st==='fatto'?'ok':st==='problema'?'bad':st==='corso'?'run':'idle'}
 function etichettaLavoro(st){return st==='fatto'?'Fatto':st==='problema'?'Problema':st==='corso'?'In corso':'In coda'}
 function lavoroHtml(d,l,conProg){
@@ -367,7 +367,15 @@ function lavoroHtml(d,l,conProg){
     +(l.esito?'<div class="es">'+esc(l.esito)+'</div>':'')
     +'<div class="wh">'+etichettaLavoro(l.stato)+(conProg&&l.progetto?' · '+esc(nomeProg(d,l.progetto)):'')+(t?' · '+quando(t):'')+'</div></div></div>';
 }
-function listaProgetti(d){return (d.progetti&&d.progetti.length)?d.progetti:(d.sistemi||[]).map(x=>({id:x.id,nome:x.nome,stato:x.stato,aggiornato:x.aggiornato,dove:x.rapporto?[x.rapporto]:[],prossimo:'',tu:[]}))}
+const NOMI_PROG={'wifi-casa':'Wi-Fi di casa','sistema-drive':'Sistema Drive','design-app':'Design app','centrale':'Centrale'};
+function nomeDaId(id){return NOMI_PROG[id]||(String(id).replace(/-/g,' ').replace(/^./,c=>c.toUpperCase()))}
+function listaProgetti(d){
+  const base=(d.progetti&&d.progetti.length)?d.progetti.slice():(d.sistemi||[]).map(x=>({id:x.id,nome:x.nome,stato:x.stato,aggiornato:x.aggiornato,dove:x.rapporto?[x.rapporto]:[],prossimo:'',tu:[]}));
+  const qp=(d.quadro&&d.quadro.progetti)||{},ho={};
+  base.forEach(x=>{ho[x.id]=1});
+  Object.keys(qp).forEach(id=>{if(ho[id])return;const q=qp[id]||{};
+    base.push({id:id,nome:nomeDaId(id),stato:'',aggiornato:null,dove:[].concat(q.parte||[]).slice(0,2),prossimo:q.punto||'',tu:[]})});
+  return base}
 
 // ---------- Stato locale ----------
 function fattiLocali(){try{return JSON.parse(leggi('centrale_fatti')||'{}')}catch(e){return {}}}

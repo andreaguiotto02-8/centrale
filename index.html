@@ -215,7 +215,7 @@ select.campo{padding:0 10px}
 <div id="toast" hidden role="status"><span id="toast-t"></span><button id="toast-annulla" data-n="annulla">Annulla</button></div>
 
 <script>
-const VERSIONE='1.26.0';
+const VERSIONE='1.27.0';
 const VAPID_PUB='BOIfocWHaJA493Tvdz_0UhBcHXNrXdMZsYifqY-I--NE7Uf43nd5FfDTxAbTLnAcTxLY70YFsMK7McqT29o5xqM';
 const REPO='andreaguiotto02-8/centrale-data';
 const FILE='stato.json';
@@ -233,7 +233,7 @@ const IC={
   altro:'<circle cx="5" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="19" cy="12" r="1.5"/>'};
 const BARRA=[['home','Home'],['domande','Domande'],['dafare','Da fare tu'],['altro','Altro']];
 const PRINC=['home','domande','dafare','altro'];
-const TITOLI={home:'Home',domande:'Domande',dafare:'Da fare tu',altro:'Altro',progetti:'Progetti',progetto:'Progetto',problemi:'Problemi',provare:'Da provare',richieste:'Richieste',lavori:'Il Lenovo',novita:'Novità',dettagli:'Dettagli',impostazioni:'Impostazioni',chiave:'La chiave',scrivi:'Scrivi',settimana:'Settimana',cronologia:'Fatto'};
+const TITOLI={home:'Home',domande:'Domande',dafare:'Da fare tu',altro:'Altro',progetti:'Progetti',progetto:'Progetto',problemi:'Problemi',provare:'Da provare',richieste:'Richieste',lavori:'Il Lenovo',novita:'Novità',dettagli:'Dettagli',impostazioni:'Impostazioni',chiave:'La chiave',scrivi:'Scrivi',settimana:'Settimana',cronologia:'Fatto',archivio:'Archivio'};
 
 // ---------- Misura d'uso (d03) ----------
 // Solo nomi di schermate e tasti e se un'azione e finita, annullata o fallita. Mai testi, nomi, risposte.
@@ -420,8 +420,15 @@ function iconaDi(v){const t=v.dove||'';return /MSI/i.test(t)?'🖥️':/Lenovo/i
 function fraseUrgenti(n){return n?'Hai '+n+(n>1?' cose urgenti':' cosa urgente'):'Niente di urgente'}
 function conti(){
   const d=DATI||{},fl=fattiLocali(),rl=risposteLocali();
-  const dom=(d.domande||[]).filter(q=>!rl[q.id]),ft=(d.dafare||[]).filter(v=>!fl[v.id]);
+  const dom=(d.domande||[]).filter(q=>!rl[q.id]),ft=(d.dafare||[]).filter(v=>perOtto(v,fl,d.fattiOtto||[]));
   return {dom:dom,ft:ft,urg:ft.filter(v=>sezioneDi(v)==='urgente').length};
+}
+// Controllo «serve davvero Otto, adesso?»: una voce si mostra solo se ha solo_otto:true e non è già fatta.
+// Le altre non si perdono: restano leggibili in Dettagli > Archivio.
+function perOtto(v,fl,fo){return v.solo_otto===true&&!fl[v.id]&&fo.indexOf(v.id)<0}
+function inArchivio(d){
+  const fl=fattiLocali(),fo=d.fattiOtto||[];
+  return (d.dafare||[]).filter(v=>!perOtto(v,fl,fo)).map(v=>({v:v,fatta:!!fl[v.id]||fo.indexOf(v.id)>=0}));
 }
 
 // ---------- Conferma con «Annulla» (5 secondi) ----------
@@ -648,7 +655,7 @@ function problemi(d){
       io:riprova?'Lo sto già riprovando in piccolo.':'Non riparte da solo. Se ti serve, fallo riprovare.',
       tasto:riprova?null:{t:'Fai riprovare',a:'riprova',v:tit,g:l.progetto}});
   });
-  (d.dafare||[]).filter(v=>sezioneDi(v)==='problema'&&!fl[v.id]).forEach(v=>{
+  (d.dafare||[]).filter(v=>sezioneDi(v)==='problema'&&perOtto(v,fl,d.fattiOtto||[])).forEach(v=>{
     const link=v.link||linkDi(v.dove);
     add({k:'v:'+v.id,id:v.id,voce:1,progetto:v.progetto,liv:'rosso',cosa:titoloCorto(v),da:v.il||v.dal,io:'Ho preparato i passi: qui servi tu.',
       passi:(v.passi||[]).map(t=>String(t).replace(/^\d+\.\s*/,'')).slice(0,3),tasto:link?{t:'Apri',href:link}:null});
@@ -699,7 +706,7 @@ function bloccoLenovo(d){
 }
 function daProvare(d){
   const fl=fattiLocali();
-  return (d.dafare||[]).filter(v=>!fl[v.id]&&(v.prova||(/\d+\.\d+/.test(v.titolo||'')&&/\bprova\b/i.test(v.titolo||''))));
+  return (d.dafare||[]).filter(v=>perOtto(v,fl,d.fattiOtto||[])&&(v.prova||(/\d+\.\d+/.test(v.titolo||'')&&/\bprova\b/i.test(v.titolo||''))));
 }
 function chiediHtml(primario){
   const ult=commenti().filter(c=>c.voce==='richiesta'||c.voce==='emergenza').pop(),nl=listaRich().length;
@@ -743,10 +750,12 @@ function semaforo(d){
     if(eta>60)return {c:'rosso',f:'Il Lenovo non risponde da '+durata(eta)+'.',t:{t:'Ricontrolla',a:'aggiorna'}};
   }
   const qp=(d.quadro&&d.quadro.progetti)||{};
+  const vociOtto=semaforoVoci(d,fattiLocali(),d.fattiOtto||[]);
   for(const id of Object.keys(qp)){
     const q=qp[id]||{};
     if(q.fase!=='rosso')continue;
-    const serve=[].concat(q.serve||[]).filter(t=>t&&!/^niente\b/i.test(t));
+    // il «serve» del quadro conta solo se corrisponde a una voce che passa il controllo «serve Otto»
+    const serve=[].concat(q.serve||[]).filter(t=>t&&!/^niente\b/i.test(t)&&vociOtto.some(v=>chiaveTesto(v.titolo)===chiaveTesto(t)||(v.breve&&chiaveTesto(v.breve)===chiaveTesto(t))));
     if(serve.length)return {c:'rosso',f:primaFrase(q.motivo||('C\'è un problema in '+nomeDaId(id))),t:{t:'Apri',a:'apriprog',v:id}};
   }
   const fl=fattiLocali(),fo=d.fattiOtto||[];
@@ -754,9 +763,11 @@ function semaforo(d){
   if(v)return {c:'giallo',f:primaFrase(titoloCorto(v)),t:{t:'Apri',a:'apridafare',v:v.id}};
   return {c:'verde',f:'Tutto a posto.',t:null};
 }
+function chiaveTesto(t){return String(t||'').toLowerCase().replace(/^[^:]{1,20}:\s*/,'').replace(/\s*\([^()]*\)/g,'').replace(/[^a-z0-9à-ù ]/g,'').replace(/\s+/g,' ').trim()}
+// giallo = almeno una voce che passa il controllo «serve Otto» (urgenti e problemi per prime)
 function semaforoVoci(d,fl,fo){
-  const ord=['urgente','problema'];
-  return (d.dafare||[]).filter(v=>!fl[v.id]&&fo.indexOf(v.id)<0&&ord.includes(sezioneDi(v)))
+  const ord=['urgente','problema','non urgente','da leggere','piu avanti'];
+  return (d.dafare||[]).filter(v=>perOtto(v,fl,fo)&&sezioneDi(v)!=='piu avanti')
     .sort((a,b)=>ord.indexOf(sezioneDi(a))-ord.indexOf(sezioneDi(b)));
 }
 function vHome(d){
@@ -765,6 +776,16 @@ function vHome(d){
     +'<div class="sem '+s.c+'" id="semaforo" data-c="'+s.c+'"><div class="luce"></div><p class="fr">'+esc(s.f)+'</p>'
     +(s.t?'<button class="pri" data-a="'+s.t.a+'"'+(s.t.v?' data-v="'+esc(s.t.v)+'"':'')+' data-n="semaforo '+esc(s.t.t.toLowerCase())+'">'+esc(s.t.t)+'</button>':'')+'</div>'
     +'<button class="sec dett" data-a="vai" data-v="dettagli" data-n="dettagli">Dettagli</button>';
+}
+function vArchivio(d){
+  const l=inArchivio(d);
+  if(!l.length)return vuoto('🗄️','Archivio vuoto','Qui finiscono le voci che non servono più a te, così non si perdono.','Aggiorna','aggiorna','aggiorna da archivio');
+  return '<p class="sub">Voci che non richiedono te adesso (già fatte, fatte da sole o superate). Si possono solo leggere.</p>'
+    +l.map(o=>{const v=o.v;
+      return '<details class="scheda sez" data-p="a:'+esc(v.id)+'"><summary data-n="archivio voce">'+(o.fatta?'✓ ':'')+esc(titoloCorto(v))+'</summary><div class="corpo">'
+      +'<p class="nota">'+(o.fatta?'Già fatta.':'Non serve te: la gestisce il sistema o è superata.')+(v.progetto?' · '+esc(nomeDaId(v.progetto)):'')+'</p>'
+      +(v.dove?'<p>'+esc(v.dove)+'</p>':'')
+      +(v.passi||[]).map((t,i)=>'<p>'+(i+1)+'. '+esc(String(t).replace(/^\d+\.\s*/,''))+'</p>').join('')+'</div></details>'}).join('');
 }
 function vDettagli(d){
   const c=conti(),nd=c.dom.length,nf=c.ft.length,P=problemi(d),sg=statoGenerale(P);
@@ -789,6 +810,8 @@ function vDettagli(d){
   if(nd)h+='<div class="bh giallo"><span class="tt"><span>❓ Domande per te</span></span><span class="big">'+nd+(nd===1?' domanda':' domande')+'</span>'
     +'<button class="pri" data-a="rispondi" data-n="rispondi alla prima">Rispondi alla prima</button></div>';
   h+=chiediHtml(!nd);
+  const na=inArchivio(d).length;
+  if(na)h+='<button class="riga" data-a="vai" data-v="archivio" data-n="archivio">Archivio ('+na+')<span>›</span></button>';
   return h;
 }
 function probHtml(p){
@@ -1015,6 +1038,7 @@ function vAltro(){
     +'<p class="versione">Centrale, versione '+VERSIONE+'</p>';
 }
 const NOVITA=[
+  'Da fare tu mostra solo ciò che puoi fare solo tu. Il resto è in Dettagli > Archivio.',
   'Nuova Home: un semaforo con una frase sola (verde, giallo o rosso). Le vecchie schermate sono sotto «Dettagli».',
   'Lavori: se l\'elenco del Lenovo ha più di 10 minuti, vedi «Elenco aggiornato alle HH:MM».',
   'Nuovo «Scrivi cosa vuoi»: scegli l\'app, scrivi o detta, poi «Urgente» o «Giro dei 14 giorni». Più richieste = una sola lista.',
@@ -1074,7 +1098,7 @@ function mostra(){
   else if(VISTA==='chiave')h=vChiave();
   else if(!d)h=vBlocco();
   else if(VISTA==='richieste')h=vRichieste();
-  else h={home:vHome,dettagli:vDettagli,domande:vDomande,dafare:vDaFare,progetti:vProgetti,progetto:vProgetto,problemi:vProblemi,provare:vProvare,lavori:vLavori,scrivi:vScrivi,settimana:vSettimana,cronologia:vCronologia}[VISTA](d);
+  else h={home:vHome,dettagli:vDettagli,domande:vDomande,dafare:vDaFare,progetti:vProgetti,progetto:vProgetto,problemi:vProblemi,provare:vProvare,archivio:vArchivio,lavori:vLavori,scrivi:vScrivi,settimana:vSettimana,cronologia:vCronologia}[VISTA](d);
   const a=document.activeElement,fk=a&&a.dataset&&a.dataset.b,pos=fk&&a.selectionStart;
   $('vista').innerHTML=h;
   document.querySelectorAll('#vista details[data-p]').forEach(e=>{if(e.dataset.p in APERTI)e.open=APERTI[e.dataset.p]});
@@ -1147,7 +1171,7 @@ const AZ={
   rispondi1:el=>inviaRisposta(el.dataset.q,el.dataset.r),
   rispondi2:el=>{const i=el.parentNode.querySelector('input');const v=i.value.trim();if(v)inviaRisposta(el.dataset.q,v)},
   fatto:el=>segnaFatti([el.dataset.f],'Segnato come fatto'),
-  tutti:el=>segnaFatti((DATI.dafare||[]).filter(v=>!fattiLocali()[v.id]&&sezioneDi(v)===el.dataset.s).map(v=>v.id),'Segnati tutti come letti'),
+  tutti:el=>segnaFatti(conti().ft.filter(v=>sezioneDi(v)===el.dataset.s).map(v=>v.id),'Segnati tutti come letti'),
   home:()=>vai('home'),
   apridafare:el=>{const v=(DATI.dafare||[]).find(x=>x.id===el.dataset.v);if(v){APERTI['s:'+sezioneDi(v)]=true;APERTI['v:'+v.id]=true}vai('dafare');const t=document.querySelector('details[data-p="v:'+(window.CSS&&CSS.escape?CSS.escape(el.dataset.v):el.dataset.v)+'"]');if(t)t.scrollIntoView({block:'center'})},
   apriprog:el=>{PROG_SEL=el.dataset.v;vai('progetto')},

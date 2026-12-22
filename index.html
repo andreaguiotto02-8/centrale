@@ -215,7 +215,7 @@ select.campo{padding:0 10px}
 <div id="toast" hidden role="status"><span id="toast-t"></span><button id="toast-annulla" data-n="annulla">Annulla</button></div>
 
 <script>
-const VERSIONE='1.27.0';
+const VERSIONE='1.28.0';
 const VAPID_PUB='BOIfocWHaJA493Tvdz_0UhBcHXNrXdMZsYifqY-I--NE7Uf43nd5FfDTxAbTLnAcTxLY70YFsMK7McqT29o5xqM';
 const REPO='andreaguiotto02-8/centrale-data';
 const FILE='stato.json';
@@ -448,6 +448,42 @@ function flushPend(){clearTimeout(PTIMER);const p=PEND;PEND=null;if(p){nascondiT
 function annullaPend(){clearTimeout(PTIMER);const p=PEND;PEND=null;nascondiToast();if(p)p.annulla()}
 document.addEventListener('visibilitychange',()=>{if(document.hidden)flushPend()});
 addEventListener('pagehide',flushPend);
+
+// ---------- Ricevuta delle notifiche (a01) ----------
+// Il service worker segna gli id «arrivati»; qui, all'apertura, li scrivo in risposte/visti-<telefono>.json insieme agli id «visti» (toccati o aperti).
+let VISTI_NUOVI=[];
+async function ricevuta(idTocco){
+  try{
+    if(idTocco)VISTI_NUOVI.push(idTocco);
+    if(!leggi(LS_KEY)||!('caches' in window))return;
+    let arr=[];
+    try{const c=await caches.open('centrale-ricevute'),r=await c.match('./ricevute.json');if(r)arr=(await r.json()).arrivate||[]}catch(e){}
+    const scritte=JSON.parse(leggi('centrale_ricevute')||'{"a":[],"v":[]}');
+    const nuoveA=arr.filter(a=>!scritte.a.includes(a.id));
+    const nuoveV=VISTI_NUOVI.filter(i=>!scritte.v.includes(i));
+    if(!nuoveA.length&&!nuoveV.length)return;
+    const tel=idTelefono(),nome='visti-'+tel,url='https://api.github.com/repos/'+REPO+'/contents/risposte/'+encodeURIComponent(nome)+'.json';
+    const H={'Authorization':'Bearer '+leggi(LS_KEY),'Accept':'application/vnd.github+json'};
+    let dati={telefono:tel,arrivate:[],visti:[]},sha;
+    const g=await fetch(url+'?t='+Date.now(),{headers:H,cache:'no-store'});
+    if(g.ok){const j=await g.json();sha=j.sha;try{dati=JSON.parse(decodeURIComponent(escape(atob(j.content.replace(/\n/g,'')))))}catch(e){}}
+    dati.arrivate=dati.arrivate||[];dati.visti=dati.visti||[];
+    const ora=new Date().toISOString();
+    nuoveA.forEach(a=>{if(!dati.arrivate.some(x=>x.id===a.id))dati.arrivate.push(a)});
+    nuoveV.forEach(i=>{if(!dati.visti.some(x=>x.id===i))dati.visti.push({id:i,il:ora})});
+    dati.arrivate=dati.arrivate.slice(-100);dati.visti=dati.visti.slice(-100);
+    const body={message:'Ricevuta notifiche',content:toB64(JSON.stringify(dati,null,1))};if(sha)body.sha=sha;
+    const w=await fetch(url,{method:'PUT',headers:H,body:JSON.stringify(body)});
+    if(w.ok){scritte.a=[...new Set([...scritte.a,...nuoveA.map(a=>a.id)])].slice(-100);scritte.v=[...new Set([...scritte.v,...nuoveV])].slice(-100);salva('centrale_ricevute',JSON.stringify(scritte))}
+  }catch(e){}
+}
+function aperturaDaNotifica(id){
+  if(!id)return;
+  ricevuta(id);
+  // l'id è quello della voce: la Home e «Da fare tu» la mostrano in cima
+  try{vai('dafare')}catch(e){}
+}
+if('serviceWorker' in navigator)navigator.serviceWorker.addEventListener('message',e=>{if(e.data&&e.data.tipo==='tocco')aperturaDaNotifica(e.data.id)});
 
 // ---------- Scrivere nell'archivio privato ----------
 async function scriviRisposta(nome,dati,messaggio){
@@ -1038,6 +1074,7 @@ function vAltro(){
     +'<p class="versione">Centrale, versione '+VERSIONE+'</p>';
 }
 const NOVITA=[
+  'Le notifiche ora hanno la ricevuta: l\'app dice al Lenovo quali sono arrivate e quali hai aperto.',
   'Da fare tu mostra solo ciò che puoi fare solo tu. Il resto è in Dettagli > Archivio.',
   'Nuova Home: un semaforo con una frase sola (verde, giallo o rosso). Le vecchie schermate sono sotto «Dettagli».',
   'Lavori: se l\'elenco del Lenovo ha più di 10 minuti, vedi «Elenco aggiornato alle HH:MM».',
@@ -1281,6 +1318,9 @@ const vecchi=leggi(LS_DATI);
 if(leggi('centrale_tut123')!=='1')tutorial(0);
 if(vecchi&&leggi(LS_KEY)){try{disegna(JSON.parse(vecchi),false);}catch(e){mostra()}}else mostra();
 carica();
+{const m=new URLSearchParams(location.search).get('m');if(m){history.replaceState(null,'',location.pathname);setTimeout(()=>aperturaDaNotifica(m),600)}}
+setTimeout(()=>ricevuta(),4000);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)ricevuta()});
 </script>
 </body>
 </html>

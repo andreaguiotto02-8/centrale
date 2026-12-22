@@ -125,6 +125,7 @@ a.sec{display:inline-flex;align-items:center;text-decoration:none}
 .dom .corpo{padding:0 14px 14px}
 .dom .ctx{color:var(--mu);margin:0 0 8px}
 .qimg{max-width:100%;border-radius:10px;margin:8px 0;display:block}
+.tx[hidden]{display:none}
 .tx{display:flex;gap:8px;align-items:flex-end;margin-top:8px;flex-wrap:wrap}
 .tx .campo{flex:1 1 160px;min-width:0}
 .st{font-size:14px;color:var(--mu);margin:6px 0;white-space:pre-line}
@@ -215,7 +216,7 @@ select.campo{padding:0 10px}
 <div id="toast" hidden role="status"><span id="toast-t"></span><button id="toast-annulla" data-n="annulla">Annulla</button></div>
 
 <script>
-const VERSIONE='1.29.2';
+const VERSIONE='1.30.0';
 const VAPID_PUB='BOIfocWHaJA493Tvdz_0UhBcHXNrXdMZsYifqY-I--NE7Uf43nd5FfDTxAbTLnAcTxLY70YFsMK7McqT29o5xqM';
 const REPO='andreaguiotto02-8/centrale-data';
 const FILE='stato.json';
@@ -420,7 +421,8 @@ function iconaDi(v){const t=v.dove||'';return /MSI/i.test(t)?'🖥️':/Lenovo/i
 function fraseUrgenti(n){return n?'Hai '+n+(n>1?' cose urgenti':' cosa urgente'):'Niente di urgente'}
 function conti(){
   const d=DATI||{},fl=fattiLocali(),rl=risposteLocali();
-  const dom=(d.domande||[]).filter(q=>!rl[q.id]),ft=(d.dafare||[]).filter(v=>perOtto(v,fl,d.fattiOtto||[]));
+  // una domanda per volta: prima quelle «subito» (la più vecchia per prima), poi le altre dalla più vecchia
+  const dom=(d.domande||[]).filter(q=>!rl[q.id]).map((q,i)=>[q,i]).sort((a,b)=>{const pa=a[0].priorita==='subito'?0:1,pb=b[0].priorita==='subito'?0:1;if(pa!==pb)return pa-pb;const ta=String(a[0].il||''),tb=String(b[0].il||'');return ta<tb?-1:ta>tb?1:a[1]-b[1]}).map(x=>x[0]),ft=(d.dafare||[]).filter(v=>perOtto(v,fl,d.fattiOtto||[]));
   return {dom:dom,ft:ft,urg:ft.filter(v=>sezioneDi(v)==='urgente').length};
 }
 // Controllo «serve davvero Otto, adesso?»: una voce si mostra solo se ha solo_otto:true e non è già fatta.
@@ -937,18 +939,19 @@ function vRichieste(){
     +'<button class="pri" data-a="vai" data-v="scrivi" data-n="scrivi da richieste">Scrivi un\'altra richiesta</button>';
 }
 function domandaHtml(d,q,primo){
-  const opz=(q.opzioni&&q.opzioni.length)?q.opzioni:['Sì','No'];
+  const opz=(q.scelte&&q.scelte.length>1)?q.scelte:(q.opzioni&&q.opzioni.length)?q.opzioni:['Sì','No'];
   return '<details class="scheda sez dom" data-p="q:'+esc(q.id)+'"'+(primo?' open':'')+'><summary><span class="t"><small>'+esc(nomeProg(d,q.progetto)||'Domanda')+'</small>'+esc(q.testo)+'</span></summary><div class="corpo">'
     +(q.contesto?'<p class="ctx">'+esc(q.contesto)+'</p>':'')+(q.immagine?'<img class="qimg" data-img="'+esc(q.immagine)+'" alt="">':'')
     +'<div class="opz">'+opz.map(o=>'<button class="sec ev" data-a="rispondi1" data-q="'+esc(q.id)+'" data-r="'+esc(o)+'" data-n="opzione risposta">'+esc(o)+'</button>').join('')+'</div>'
-    +'<div class="tx"><input class="campo" type="text" data-b="q:'+esc(q.id)+'" value="'+esc(BOZZE['q:'+q.id]||'')+'" placeholder="Oppure scrivi una risposta" aria-label="Scrivi una risposta"><button class="sec" data-a="rispondi2" data-q="'+esc(q.id)+'" data-n="invia risposta scritta">Invia risposta</button></div></div></details>';
+    +'<div class="opz"><button class="sec" data-a="scrivi1" data-n="scrivi risposta">Scrivi</button></div>'
+    +'<div class="tx"'+(BOZZE['q:'+q.id]?'':' hidden')+'><input class="campo" type="text" data-b="q:'+esc(q.id)+'" value="'+esc(BOZZE['q:'+q.id]||'')+'" placeholder="Scrivi una risposta" aria-label="Scrivi una risposta"><button class="sec" data-a="rispondi2" data-q="'+esc(q.id)+'" data-n="invia risposta scritta">Invia risposta</button></div></div></details>';
 }
 function vDomande(d){
   const dq=conti().dom;
   if(!dq.length)return vuoto('💬','Nessuna domanda','Tutto a posto: non devi rispondere a niente. Se arriva una domanda ti avviso.','Aggiorna','aggiorna','aggiorna da domande');
   // una domanda per volta: dopo la risposta compare la successiva
-  return '<p class="sub">'+(dq.length===1?'Una domanda aspetta te.':dq.length+' domande aspettano te, una per volta.')+'</p>'+domandaHtml(d,dq[0],true)
-    +(dq.length>1?'<p class="dom-altre">Dopo questa: '+(dq.length-1)+(dq.length===2?' altra domanda.':' altre domande.')+'</p>':'');
+  return '<p class="sub">'+(dq[0].priorita==='subito'?'Apri subito: questa serve adesso.':'Puoi rispondere anche dopo.')+'</p>'+domandaHtml(d,dq[0],true)
+    +(dq.length>1?'<p class="dom-altre">Altre in attesa: '+(dq.length-1)+'</p>':'');
 }
 function voceHtml(v){
   return '<div class="voce"><details data-p="v:'+esc(v.id)+'"><summary><span>'+iconaDi(v)+'</span><span class="t">'+esc(titoloCorto(v))+'</span><span class="m">'+esc(tempoDi(v))+'</span></summary>'
@@ -1105,6 +1108,7 @@ function vAltro(){
     +'<p class="versione">Centrale, versione '+VERSIONE+'</p>';
 }
 const NOVITA=[
+  'Domande con 2-3 scelte: tocchi quella che vuoi (o «Scrivi»). Prima quelle «Apri subito», sotto vedi quante altre aspettano.',
   'Nuovo «Stato in breve» (sotto il semaforo): lo scrive il Lenovo ogni 30 minuti. Una cosa che rinvii torna gialla dopo 7 giorni e rossa dopo 14.',
   'Le notifiche ora hanno la ricevuta: l\'app dice al Lenovo quali sono arrivate e quali hai aperto.',
   'Da fare tu mostra solo ciò che puoi fare solo tu. Il resto è in Dettagli > Archivio.',
@@ -1238,6 +1242,7 @@ const AZ={
   attiva:()=>attivaNotifiche(),
   come:()=>tutorial(0),
   rispondi1:el=>inviaRisposta(el.dataset.q,el.dataset.r),
+  scrivi1:el=>{const t=el.closest('.corpo').querySelector('.tx');t.hidden=false;const i=t.querySelector('input');if(i)i.focus()},
   rispondi2:el=>{const i=el.parentNode.querySelector('input');const v=i.value.trim();if(v)inviaRisposta(el.dataset.q,v)},
   fatto:el=>segnaFatti([el.dataset.f],'Segnato come fatto'),
   tutti:el=>segnaFatti(conti().ft.filter(v=>sezioneDi(v)===el.dataset.s).map(v=>v.id),'Segnati tutti come letti'),

@@ -216,7 +216,7 @@ select.campo{padding:0 10px}
 <div id="toast" hidden role="status"><span id="toast-t"></span><button id="toast-annulla" data-n="annulla">Annulla</button></div>
 
 <script>
-const VERSIONE='1.31.0';
+const VERSIONE='1.32.0';
 const VAPID_PUB='BNgwaJocY2ufDbvwn3qBRF4oxQhEOf4A986FwSKPjK8pLWM0nwSnJkEAW-WTbmtgKw2JlMLQZahPZlDBmIq4TLU';
 const REPO='andreaguiotto02-8/centrale-data';
 const FILE='stato.json';
@@ -518,6 +518,34 @@ function inviaRisposta(id,testo){
     catch(e){togli();conta('errore invio risposta');toast('Non sono riuscito a inviarla. Controlla la connessione e riprova.',false)}
   },()=>{togli();conta('annullato risposta')});
 }
+// «Funziona»: la voce esce da daprovare.json e va in daprovare-archivio.json
+async function modificaJson(file,fn){
+  const url='https://api.github.com/repos/'+REPO+'/contents/'+file;
+  const H={'Authorization':'Bearer '+leggi(LS_KEY),'Accept':'application/vnd.github+json'};
+  for(let i=0;i<3;i++){
+    const g=await fetch(url+'?t='+Date.now(),{headers:H,cache:'no-store'});
+    let dati={voci:[]},sha;
+    if(g.ok){const j=await g.json();sha=j.sha;try{dati=JSON.parse(decodeURIComponent(escape(atob(String(j.content||'').replace(/\s/g,'')))))}catch(e){dati={voci:[]}}}
+    else if(g.status!==404)throw new Error('lettura '+g.status);
+    if(!Array.isArray(dati.voci))dati.voci=[];
+    fn(dati);
+    const body={message:'Otto: provato, funziona',content:toB64(JSON.stringify(dati,null,1))};if(sha)body.sha=sha;
+    const w=await fetch(url,{method:'PUT',headers:H,body:JSON.stringify(body)});
+    if(w.ok)return;if(w.status!==409&&w.status!==422)throw new Error('scrittura '+w.status);
+  }
+  throw new Error('conflitto');
+}
+async function spostaProva(id){
+  let voce=null;
+  await modificaJson('daprovare.json',x=>{const i=x.voci.findIndex(v=>v.id===id);if(i>=0)voce=x.voci.splice(i,1)[0]});
+  if(voce){voce.provato_il=new Date().toISOString();await modificaJson('daprovare-archivio.json',x=>{x.voci.push(voce)})}
+}
+function provaOk(id){
+  if(!leggi(LS_KEY)){toast('Manca la chiave. La inserisci in Altro › Impostazioni.',false);return}
+  const p=provatiLocali();p[id]=1;salva('centrale_provati',JSON.stringify(p));mostra();conta('fatto funziona');
+  const togli=()=>{const x=provatiLocali();delete x[id];salva('centrale_provati',JSON.stringify(x))};
+  conAnnulla('Segnato: funziona',async()=>{try{await spostaProva(id)}catch(e){togli();conta('errore funziona');toast('Non sono riuscito a salvarlo. Riprova.',false);mostra()}},()=>{togli();conta('annullato funziona');mostra()});
+}
 // Cose «fatte»
 function segnaFatti(ids,msg){
   const r=fattiLocali();ids.forEach(i=>r[i]=1);salva('centrale_fatti',JSON.stringify(r));mostra();
@@ -813,9 +841,28 @@ function bloccoLenovo(d){
   if(ult)x+='<span class="rg"><span class="dot '+(ult.stato==='fatto'?'ok':'bad')+'"></span><span>'+(ult.stato==='fatto'?'Finito':'Non riuscito')+': '+esc(breve(ult.titolo))+' <i>· '+quando(ult.fine||ult.il)+(ult.esito?' · '+esc(corto(ult.esito,90)):'')+'</i></span></span>';
   return x+'</button>';
 }
+// «Da provare»: voci di daprovare.json (una per app), separate da «Da fare tu»
+function provatiLocali(){try{return JSON.parse(leggi('centrale_provati')||'{}')}catch(e){return {}}}
 function daProvare(d){
-  const fl=fattiLocali();
-  return (d.dafare||[]).filter(v=>perOtto(v,fl,d.fattiOtto||[])&&(v.prova||(/\d+\.\d+/.test(v.titolo||'')&&/\bprova\b/i.test(v.titolo||''))));
+  const pl=provatiLocali();
+  return (d.daprovare||[]).filter(v=>v&&v.id&&!pl[v.id]).map(v=>({id:v.id,progetto:v.progetto||'',titolo:String(v.app||v.id)+(v.versione?' '+v.versione:''),breve:String(v.app||v.id),versione:String(v.versione||''),passi:v.passi||[],controlla:v.deve_succedere||'',link:v.link||'',sulPc:v.sul_pc||'',il:v.data||''}));
+}
+function statoUltimo(id){const u=commenti().filter(c=>c.voce===id).pop();return u?statoHtml(u):''}
+function dpRiga(v){
+  const ver=String(v.versione||'');
+  return '<details class="scheda sez" data-p="p:'+esc(v.id)+'" data-k="'+esc(v.id)+'" data-g="'+esc(v.progetto||'')+'" data-t="'+esc(v.breve)+'" data-ver="'+esc(ver)+'"><summary data-n="riga da provare">🆕 '+esc(v.breve)+(ver?' <span class="ver">'+esc(ver)+'</span>':'')+'</summary><div class="corpo">'
+    +((v.passi||[]).length?'<div class="lab">Cosa provare</div>'+v.passi.map((t,i)=>'<p>'+(i+1)+'. '+esc(String(t).replace(/^\d+\.\s*/,''))+'</p>').join(''):'')
+    +(v.controlla?'<div class="lab">Deve succedere</div><p>'+esc(v.controlla)+'</p>':'')
+    +(v.link?'<a class="tasto-gr" href="'+esc(v.link)+'" target="_blank" rel="noopener" data-n="apri app da provare">Apri l\'app</a>':'')
+    +(v.sulPc?'<p class="nota">'+esc(v.sulPc)+'</p>':'')
+    +statoUltimo(v.id)
+    +(SCRIVI['ko:'+v.id]?'<div class="tx"><textarea class="campo" rows="2" maxlength="1200" data-b="k:'+esc(v.id)+'" placeholder="Cosa non va? (facoltativo)" aria-label="Cosa non va">'+esc(BOZZE['k:'+v.id]||'')+'</textarea><button class="sec ev" data-a="inviako" data-n="invia non funziona">Invia «Non funziona»</button></div>'
+      :'<div class="opz"><button class="sec fatto" data-a="provaok" data-f="'+esc(v.id)+'" data-n="funziona">✓ Funziona</button><button class="sec" data-a="provako" data-f="'+esc(v.id)+'" data-n="non funziona">⚠ Non funziona</button></div>')
+    +'</div></details>';
+}
+function provareHtml(d){
+  const l=daProvare(d);if(!l.length)return '';
+  return '<div class="scheda"><h2>🆕 Da provare</h2><p class="nota">'+(l.length===1?'1 app':l.length+' app')+'. Tocca una riga per vedere cosa provare.</p></div>'+l.map(dpRiga).join('');
 }
 function chiediHtml(primario){
   const ult=commenti().filter(c=>c.voce==='richiesta'||c.voce==='emergenza').pop(),nl=listaRich().length;
@@ -903,6 +950,7 @@ function vHome(d){
     +(s.t?'<button class="pri" data-a="'+s.t.a+'"'+(s.t.v?' data-v="'+esc(s.t.v)+'"':'')+' data-n="semaforo '+esc(s.t.t.toLowerCase())+'">'+esc(s.t.t)+'</button>':'')+'</div>'
     +(codaVuotaWindows(d)?'<div class="scheda pc no" id="codavuota"><div class="gr">🟢 Coda vuota: puoi aggiornare Windows</div></div>':'')
     +problemiRecentiHtml(d)
+    +provareHtml(d)
     +'<button class="sec dett" data-a="vai" data-v="statobreve" data-n="stato in breve">Stato in breve</button>'
     +'<button class="sec dett" style="margin-top:8px" data-a="vai" data-v="dettagli" data-n="dettagli">Dettagli</button>';
 }
@@ -943,7 +991,7 @@ function vDettagli(d){
   h+='<button class="bh'+(c.urg?' giallo':'')+'" data-a="vai" data-v="dafare" data-n="blocco da fare"><span class="tt"><span>✋ Da fare tu</span><span>›</span></span>'
     +'<span class="big">'+(nf?nf+(nf===1?' cosa':' cose'):'Niente')+'</span>'
     +(sez.length?'<span>'+sez.map(x=>'<span class="chip'+(x[0]==='urgente'||x[0]==='problema'?' r':'')+'">'+x[1].replace(/^\S+\s/,'')+' '+x[2]+'</span>').join('')+'</span>':'<span class="rg">Non ti serve fare niente adesso.</span>')
-    +(prov.length?'<span class="rg">🆕 '+(prov.length===1?'1 app pronta da provare':prov.length+' app pronte da provare')+'</span>':'')+'</button>';
+    +'</button>'+provareHtml(d);
   // riassunto della settimana
   const fs=righeFatti(fattiSett(d)),sv=servonoATe(d);
   h+='<button class="bh" data-a="vai" data-v="settimana" data-n="blocco settimana"><span class="tt"><span>📊 Riassunto della settimana</span><span>›</span></span>'
@@ -981,18 +1029,7 @@ function versioneProva(v){return String(v.versione||'')||versioneDi(v.titolo)||v
 function vProvare(d){
   const l=daProvare(d);
   if(!l.length)return vuoto('🆕','Nessuna app da provare','Quando un\'app ha una versione nuova da provare la trovi qui.','Aggiorna','aggiorna','aggiorna da provare');
-  return '<p class="sub">Apri l\'app, guarda cosa controllare e poi scegli: «Provato, ok» oppure «C\'è un problema».</p>'+l.map(v=>{
-    const link=v.link||linkDi(v.dove),ver=versioneProva(v);
-    const ultimo=commenti().filter(c=>c.voce===v.id).pop();
-    return '<div class="scheda" data-k="'+esc(v.id)+'" data-g="'+esc(v.progetto||'')+'" data-t="'+esc(titoloCorto(v))+'" data-ver="'+esc(ver)+'"><h2>🆕 '+esc(titoloCorto(v))+'</h2>'
-      +'<p class="nota">'+(ver?'Versione <span class="ver">'+esc(ver)+'</span>':'Versione non scritta: controllala nell\'app (Altro, in fondo).')+'</p>'
-      +((v.passi||[]).length?'<div class="lab">Cosa aprire</div>'+(v.passi||[]).map((t,i)=>'<p>'+(i+1)+'. '+esc(String(t).replace(/^\d+\.\s*/,''))+'</p>').join(''):'')
-      +(v.controlla?'<div class="lab">Cosa controllare</div><p>'+esc(v.controlla)+'</p>':'')
-      +(link?'<a class="tasto-gr" href="'+esc(link)+'" target="_blank" rel="noopener" data-n="apri app da provare">Apri l\'app</a>':'')
-      +(ultimo?statoHtml(ultimo):'')
-      +(SCRIVI['ko:'+v.id]?'<div class="tx"><textarea class="campo" rows="2" maxlength="1200" data-b="k:'+esc(v.id)+'" placeholder="Cosa non va?" aria-label="Cosa non va">'+esc(BOZZE['k:'+v.id]||'')+'</textarea><button class="sec ev" data-a="inviako" data-n="invia problema prova">Invia il problema</button></div>'
-        :'<div class="opz"><button class="sec fatto" data-a="fatto" data-f="'+esc(v.id)+'" data-n="provato ok">✓ Provato, ok</button><button class="sec" data-a="provako" data-f="'+esc(v.id)+'" data-n="c e un problema">⚠ C\'è un problema</button></div>')+'</div>';
-  }).join('');
+  return '<p class="sub">Tocca una app: vedi cosa provare, poi scegli «Funziona» oppure «Non funziona».</p>'+l.map(dpRiga).join('');
 }
 function richCard(c){
   const p=passoRich(c),v=versioneDi(c.risposta);
@@ -1189,7 +1226,8 @@ const NOVITA=[
   'Lavori: se l\'elenco del Lenovo ha più di 10 minuti, vedi «Elenco aggiornato alle HH:MM».',
   'Nuovo «Scrivi cosa vuoi»: scegli l\'app, scrivi o detta, poi «Urgente» o «Giro dei 14 giorni». Più richieste = una sola lista.',
   'Ogni richiesta ha il suo stato: ricevuta, valutata, in lavorazione, fatta (con la versione).',
-  'App da provare: «Provato, ok» oppure «C\'è un problema» con un commento. La versione è sempre scritta.',
+  'Nuovo riquadro «Da provare», separato da «Da fare tu»: una riga per app, tocchi e vedi cosa provare. «Funziona» la toglie, «Non funziona» manda un commento.',
+  'App da provare: la versione è sempre scritta.',
   'Nuovo «Riassunto della settimana» in Home e «Cosa è stato fatto» app per app.',
   'Le domande arrivano una per volta, con risposta a un tocco.',
   'La coda del Lenovo non mostra più lavori già fatti.',
@@ -1329,12 +1367,12 @@ const AZ={
   togli:el=>{const l=listaRich();l.splice(+el.dataset.i,1);salvaLista(l);mostra()},
   invialista:()=>inviaLista(),
   scrivi:()=>vai('scrivi'),
+  provaok:el=>provaOk(el.dataset.f),
   provako:el=>{SCRIVI['ko:'+el.dataset.f]=1;FOCUS='k:'+el.dataset.f;mostra()},
   inviako:el=>{
     const box=el.closest('[data-k]'),id=box.dataset.k,t=(BOZZE['k:'+id]||'').trim();
-    if(!t){toast('Scrivi in breve cosa non va.',false);FOCUS='k:'+id;mostra();return}
     const ver=box.dataset.ver,app=box.dataset.g||'sistema-pc';
-    const testo='Ho provato '+box.dataset.t+(ver?' (versione '+ver+')':'')+' e c\'è un problema: '+t;
+    const testo='Ho provato '+box.dataset.t+(ver?' (versione '+ver+')':'')+' non funziona'+(t?': '+t:'.');
     const bozza=t;delete BOZZE['k:'+id];delete SCRIVI['ko:'+id];
     inviaRichieste([{app:app,nomeApp:nomeProg(DATI||{},app),testo:testo,quando:'giro',voce:id,titolo:box.dataset.t}],'Problema inviato',{annulla:()=>{BOZZE['k:'+id]=bozza;SCRIVI['ko:'+id]=1},ripristina:()=>{BOZZE['k:'+id]=bozza;SCRIVI['ko:'+id]=1}});
   },
@@ -1391,6 +1429,7 @@ async function carica(){
     }catch(e){}
     try{const rc=await GH('cuore.json');if(rc.ok){const c=JSON.parse(await rc.text());if(c&&c.il)d.cuore=c.il;}}catch(e){}
     try{const rf=await GH('dafare.json');if(rf.ok){const f=JSON.parse(await rf.text());if(Array.isArray(f.voci))d.dafare=f.voci;}}catch(e){}
+    try{const rp=await GH('daprovare.json');if(rp.ok){const f=JSON.parse(await rp.text());if(Array.isArray(f.voci))d.daprovare=f.voci;}else if(rp.status===404){d.daprovare=[]}}catch(e){}
     try{const rq=await GH('quadro.json');if(rq.ok){d.quadro=JSON.parse(await rq.text());}}catch(e){}
     try{const rb=await GH('stato-breve.json');if(rb.ok){d.statoBreve=JSON.parse(await rb.text());}else if(rb.status===404){d.statoBreve=null}}catch(e){}
     try{const rt=await fetch('https://api.github.com/repos/'+REPO+'/contents/fatti-otto?t='+Date.now(),{headers:{'Authorization':'Bearer '+chiave,'Accept':'application/vnd.github+json'},cache:'no-store'});if(rt.ok){const l=JSON.parse(await rt.text());if(Array.isArray(l))d.fattiOtto=l.map(x=>String(x.name||'').replace(/\.json$/,''))}}catch(e){}

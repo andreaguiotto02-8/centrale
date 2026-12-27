@@ -19,6 +19,12 @@ header h1{font-size:22px;margin:0;flex:1;white-space:nowrap}
 .ind[hidden]{display:none}
 button{font:inherit;color:var(--tx)}
 main{padding:16px 12px;display:block}
+#striscia:empty{display:none}
+.striscia{display:flex;align-items:center;gap:10px;padding:8px 12px;background:#3d1717;border-bottom:1px solid #7a2a2a;font-size:15px}
+.striscia.ok{background:#14301f;border-color:#2a7a4a}
+.striscia span{flex:1}
+.striscia button{min-height:36px;padding:4px 14px}
+.nota-agg{margin:4px 0 0;color:#ffb4a8;font-size:14px}
 .sub{color:var(--mu);font-size:16px;margin:0 0 12px}
 .nota{color:var(--mu);font-size:14px;margin:4px 0}
 .grande{font-size:32px;font-weight:700;margin:4px 0 0;line-height:1.2}
@@ -198,6 +204,7 @@ select.campo{padding:0 10px}
     <h1 id="titolo">Home</h1>
     <button class="sos" id="sos" data-a="sos" data-n="qualcosa non va">⚠ Qualcosa non va</button>
     <button class="ind" id="ref" aria-label="Aggiorna" data-n="aggiorna">↻</button>  </header>
+  <div id="striscia"></div>
   <main id="vista"></main>
   <nav class="barra" aria-label="Sezioni" id="barra"></nav>
 </div>
@@ -216,7 +223,7 @@ select.campo{padding:0 10px}
 <div id="toast" hidden role="status"><span id="toast-t"></span><button id="toast-annulla" data-n="annulla">Annulla</button></div>
 
 <script>
-const VERSIONE='1.32.2';
+const VERSIONE='1.32.3';
 const VAPID_PUB='BNgwaJocY2ufDbvwn3qBRF4oxQhEOf4A986FwSKPjK8pLWM0nwSnJkEAW-WTbmtgKw2JlMLQZahPZlDBmIq4TLU';
 const REPO='andreaguiotto02-8/centrale-data';
 const FILE='stato.json';
@@ -395,6 +402,30 @@ function risposteLocali(){try{return JSON.parse(leggi('centrale_risposte')||'{}'
 function commentiLocali(){try{return JSON.parse(leggi('centrale_commenti')||'{}')}catch(e){return {}}}
 let DATI=null,OFF=false,VISTA='home',PILA=[],ST={t:'carico'},TUT_APERTO=false;
 const APERTI={},SCRIVI={},BOZZE={};
+// Dati freschi (k31): scaricati ora dal telefono (d.letto), senza errori, con officina.json e dafare.json letti, e non piu vecchi di 10 minuti.
+const FRASE_VECCHI='Aggiorna per vedere le domande di adesso';
+function freschi(d){
+  d=d||DATI;if(!d||OFF||!d.letto)return false;
+  if((d.nonLetti||[]).length)return false;
+  const t=new Date(d.letto).getTime();
+  return !isNaN(t)&&Date.now()-t<=10*60000;
+}
+function domandeVive(d){return freschi(d)?(d.domande||[]):[]}
+function oraTxt(iso){const x=new Date(iso);return isNaN(x)?'?':x.toLocaleTimeString('it-IT',{hour:'2-digit',minute:'2-digit'})}
+let AGG={t:'',fine:0};
+function strisciaHtml(){
+  if(!DATI||!leggi(LS_KEY)||['chiave','impostazioni'].includes(VISTA))return '';
+  if(AGG.t==='corso')return '<div class="striscia"><span>Aggiorno…</span></div>';
+  if(!freschi(DATI)){
+    const e=AGG.t==='errore'?' Errore: non sono riuscito ad aggiornare.':'';
+    return '<div class="striscia ko"><span><b>Dati di '+esc(oraTxt(DATI.letto))+': non aggiornati</b>.'+e+'</span><button class="sec" data-a="aggiorna" data-n="riprova striscia">Riprova</button></div>';
+  }
+  if(AGG.t==='ok'&&Date.now()<AGG.fine)return '<div class="striscia ok"><span>Aggiornato alle '+esc(oraTxt(DATI.letto))+'</span></div>';
+  return '';
+}
+function aggiornaStriscia(){const e=$('striscia');if(e)e.innerHTML=strisciaHtml()}
+let ULT_FRESCHI=null;
+setInterval(()=>{if(!DATI)return;const f=freschi(DATI);if(AGG.t==='ok'&&Date.now()>=AGG.fine&&AGG.fine){AGG.fine=0;aggiornaStriscia()}if(f!==ULT_FRESCHI){ULT_FRESCHI=f;mostra()}},20000);
 // fermo = nessun segnale da oltre 60 minuti, solo 7-23 (di notte puo essere spento)
 function lenovoFermo(d){
   if(!d.cuore||!d.letto)return false;
@@ -425,12 +456,13 @@ function fraseUrgenti(n){return n?'Hai '+n+(n>1?' cose urgenti':' cosa urgente')
 function conti(){
   const d=DATI||{},fl=fattiLocali(),rl=risposteLocali();
   // una domanda per volta: prima quelle «subito» (la più vecchia per prima), poi le altre dalla più vecchia
-  const dom=(d.domande||[]).filter(q=>!rl[q.id]).map((q,i)=>[q,i]).sort((a,b)=>{const pa=a[0].priorita==='subito'?0:1,pb=b[0].priorita==='subito'?0:1;if(pa!==pb)return pa-pb;const ta=String(a[0].il||''),tb=String(b[0].il||'');return ta<tb?-1:ta>tb?1:a[1]-b[1]}).map(x=>x[0]),ft=(d.dafare||[]).filter(v=>perOtto(v,fl,d.fattiOtto||[]));
+  const dom=domandeVive(d).filter(q=>!rl[q.id]).map((q,i)=>[q,i]).sort((a,b)=>{const pa=a[0].priorita==='subito'?0:1,pb=b[0].priorita==='subito'?0:1;if(pa!==pb)return pa-pb;const ta=String(a[0].il||''),tb=String(b[0].il||'');return ta<tb?-1:ta>tb?1:a[1]-b[1]}).map(x=>x[0]),ft=(d.dafare||[]).filter(v=>perOtto(v,fl,d.fattiOtto||[]));
   return {dom:dom,ft:ft,urg:ft.filter(v=>sezioneDi(v)==='urgente').length};
 }
 // Controllo «serve davvero Otto, adesso?»: una voce si mostra solo se ha solo_otto:true e non è già fatta.
 // Le altre non si perdono: restano leggibili in Dettagli > Archivio.
-function perOtto(v,fl,fo){return v.solo_otto===true&&!fl[v.id]&&fo.indexOf(v.id)<0}
+function nonFarlo(v){return v.pausa===true||/^\s*(\d+\.\s*)?(NON farlo|Non fare)/i.test(String((v.passi||[])[0]||''))}
+function perOtto(v,fl,fo){return v.solo_otto===true&&!fl[v.id]&&fo.indexOf(v.id)<0&&!nonFarlo(v)}
 function inArchivio(d){
   const fl=fattiLocali(),fo=d.fattiOtto||[];
   return (d.dafare||[]).filter(v=>!perOtto(v,fl,fo)).map(v=>({v:v,fatta:!!fl[v.id]||fo.indexOf(v.id)>=0}));
@@ -710,7 +742,6 @@ function avvisoHtml(d){
   if(TUT_APERTO)return '';
   // «Il Lenovo non risponde» ora sta nei riquadri Stato e Lenovo, non serve un avviso in più
   if(NUOVAVER)return '<div class="avviso"><b>C\'è una versione nuova ('+esc(NUOVAVER)+')</b><p>Stai usando la '+VERSIONE+'. Aggiorna per avere quella giusta.</p><button class="sec ev" data-a="ricarica" data-n="aggiorna versione">Aggiorna l\'app</button></div>';
-  if(OFF)return '<div class="avviso"><b>Sei offline</b><p>Vedi gli ultimi dati salvati.</p><button class="sec" data-a="aggiorna" data-n="riprova">Riprova</button></div>';
   if(leggi(LS_KEY)&&supNotif()&&NOTIF==='spente')return '<div class="avviso"><b>Notifiche spente</b><p>Così non ti avviso quando serve te.</p><button class="sec" data-a="attiva" data-n="attiva notifiche avviso">Attiva le notifiche</button></div>';
   return '';
 }
@@ -801,7 +832,7 @@ function problemiRecenti(d){
     g.chiavi.push(k);g.tit.push(tit);g.jobs.push(l);
   });
   const fl=fattiLocali(),rl=risposteLocali(),fo=d.fattiOtto||[];
-  const voci=(d.dafare||[]).filter(v=>perOtto(v,fl,fo)),dom=(d.domande||[]).filter(q=>!rl[q.id]);
+  const voci=(d.dafare||[]).filter(v=>perOtto(v,fl,fo)),dom=domandeVive(d).filter(q=>!rl[q.id]);
   const legato=(g,testo,progetto)=>{
     if(progetto&&g.progetto&&progetto!==g.progetto)return false;
     const t=String(testo||'');
@@ -1080,6 +1111,7 @@ function domandaHtml(d,q,primo){
     +'<div class="tx"'+(BOZZE['q:'+q.id]?'':' hidden')+'><input class="campo" type="text" data-b="q:'+esc(q.id)+'" value="'+esc(BOZZE['q:'+q.id]||'')+'" placeholder="Scrivi una risposta" aria-label="Scrivi una risposta"><button class="sec" data-a="rispondi2" data-q="'+esc(q.id)+'" data-n="invia risposta scritta">Invia risposta</button></div></div></details>';
 }
 function vDomande(d){
+  if(!freschi(d))return vuoto('⏳','Dati non aggiornati',FRASE_VECCHI+'.','Aggiorna','aggiorna','aggiorna da domande vecchie');
   const dq=conti().dom;
   if(!dq.length)return vuoto('💬','Nessuna domanda','Tutto a posto: non devi rispondere a niente. Se arriva una domanda ti avviso.','Aggiorna','aggiorna','aggiorna da domande');
   // una domanda per volta: dopo la risposta compare la successiva
@@ -1092,17 +1124,18 @@ function voceHtml(v){
     +(v.passi||[]).map((t,i)=>'<p>'+(i+1)+'. '+esc(String(t).replace(/^\d+\.\s*/,''))+'</p>').join('')
     +(v.controlla?'<p><b>Cosa controllare:</b> '+esc(v.controlla)+'</p>':'')
     +'<div class="opz">'+(v.link?'<a class="sec" href="'+esc(v.link)+'" target="_blank" rel="noopener" data-n="apri file">Apri il file</a>':'')
-    +'<button class="sec fatto" data-a="fatto" data-f="'+esc(v.id)+'" data-n="segna fatto">✓ Segna fatto</button></div></details>'+comHtml(v.id,titoloCorto(v),v.progetto)+'</div>';
+    +(freschi()?'<button class="sec fatto" data-a="fatto" data-f="'+esc(v.id)+'" data-n="segna fatto">✓ Segna fatto</button>':'<button class="sec fatto" disabled>✓ Segna fatto</button><p class="nota-agg">'+FRASE_VECCHI+'</p>')+'</div></details>'+comHtml(v.id,titoloCorto(v),v.progetto)+'</div>';
 }
 function vDaFare(d){
   const c=conti(),da=c.ft;
+  if(!da.length&&!freschi(d))return vuoto('⏳','Dati non aggiornati',FRASE_VECCHI+'.','Aggiorna','aggiorna','aggiorna da cose vecchie');
   if(!da.length)return vuoto('✅','Niente da fare','Non ti serve fare niente adesso. Quando serve qualcosa da te lo vedi qui.','Aggiorna','aggiorna','aggiorna da cose da fare')+storicoHtml();
-  let h=rigaProvare(d)+'<div class="urg'+(c.urg?' si':'')+'">'+fraseUrgenti(c.urg)+'</div>';
+  let h=(freschi(d)?'':'<p class="nota-agg">'+FRASE_VECCHI+'.</p>')+rigaProvare(d)+'<div class="urg'+(c.urg?' si':'')+'">'+fraseUrgenti(c.urg)+'</div>';
   SEZIONI.forEach(([k,nome,aperta])=>{
     const l=da.filter(v=>sezioneDi(v)===k);
     if(!l.length)return;
     h+='<details class="scheda sez" data-p="s:'+k+'"'+(aperta?' open':'')+'><summary data-n="sezione '+k+'">'+nome+' <span class="n">('+l.length+')</span></summary><div class="corpo">'+l.map(voceHtml).join('')
-      +(k==='da leggere'&&l.length>1?'<div class="opz"><button class="sec" data-a="tutti" data-s="da leggere" data-n="segna tutti letti">✓ Segna tutti come letti</button></div>':'')+'</div></details>';
+      +(k==='da leggere'&&l.length>1&&freschi()?'<div class="opz"><button class="sec" data-a="tutti" data-s="da leggere" data-n="segna tutti letti">✓ Segna tutti come letti</button></div>':'')+'</div></details>';
   });
   return h+storicoHtml();
 }
@@ -1130,7 +1163,7 @@ function vProgetto(d){
   prj.forEach(x=>{
     const mie=(d.lavori||[]).filter(l=>l.progetto===x.id).sort((a,b)=>new Date(b.fine||b.il||0)-new Date(a.fine||a.il||0));
     const inCoda=mie.filter(l=>l.stato==='coda'||l.stato==='corso').length;
-    const qs=(d.domande||[]).filter(q=>q.progetto===x.id&&!risposteLocali()[q.id]);
+    const qs=domandeVive(d).filter(q=>q.progetto===x.id&&!risposteLocali()[q.id]);
     const cn=[inCoda?inCoda+' in coda':'',qs.length?qs.length+(qs.length>1?' domande':' domanda'):''].filter(Boolean).join(' · ');
     const qd=(d.quadro&&d.quadro.progetti||{})[x.id];
     const f=faseProg(qd,x.stato);
@@ -1241,6 +1274,8 @@ function vAltro(){
     +'<p class="versione">Centrale, versione '+VERSIONE+'</p>';
 }
 const NOVITA=[
+  'Se i dati non sono aggiornati vedi una striscia rossa in cima con l\'ora e «Riprova»: le domande e «Segna fatto» restano spenti finché non aggiorni. ↻ ora dice «Aggiorno…» e poi «Aggiornato alle HH:MM», ed è più veloce.',
+  'Da fare tu: le voci in pausa o «NON farlo» non contano più tra le urgenze.',
   'Le risposte alle domande non si perdono più: se arrivano insieme ad altri tocchi si rimandano da sole.',
   'Domande con 2-3 scelte: tocchi quella che vuoi (o «Scrivi»). Prima quelle «Apri subito», sotto vedi quante altre aspettano.',
   'Nuovo «Stato in breve» (sotto il semaforo): lo scrive il Lenovo ogni 30 minuti. Una cosa che rinvii torna gialla dopo 7 giorni e rossa dopo 14.',
@@ -1308,7 +1343,7 @@ function mostra(){
   else if(VISTA==='richieste')h=vRichieste();
   else h={statobreve:vStatoBreve,home:vHome,dettagli:vDettagli,domande:vDomande,dafare:vDaFare,progetti:vProgetti,progetto:vProgetto,problemi:vProblemi,provare:vProvare,archivio:vArchivio,lavori:vLavori,scrivi:vScrivi,settimana:vSettimana,cronologia:vCronologia}[VISTA](d);
   const a=document.activeElement,fk=a&&a.dataset&&a.dataset.b,pos=fk&&a.selectionStart;
-  $('vista').innerHTML=h;
+  $('vista').innerHTML=h;ULT_FRESCHI=freschi(DATI);aggiornaStriscia();
   document.querySelectorAll('#vista details[data-p]').forEach(e=>{if(e.dataset.p in APERTI)e.open=APERTI[e.dataset.p]});
   if(FOCUS){const f=FOCUS;FOCUS=null;const t=[...document.querySelectorAll('[data-b]')].find(x=>x.dataset.b===f);if(t)t.focus()}
   else if(fk){const t=[...document.querySelectorAll('[data-b]')].find(x=>x.dataset.b===fk);if(t){t.focus();try{t.setSelectionRange(pos,pos)}catch(e){}}}
@@ -1376,11 +1411,11 @@ const AZ={
   aggiorna:()=>carica(),
   attiva:()=>attivaNotifiche(),
   come:()=>tutorial(0),
-  rispondi1:el=>inviaRisposta(el.dataset.q,el.dataset.r),
+  rispondi1:el=>!freschi()?mostra():inviaRisposta(el.dataset.q,el.dataset.r),
   scrivi1:el=>{const t=el.closest('.corpo').querySelector('.tx');t.hidden=false;const i=t.querySelector('input');if(i)i.focus()},
-  rispondi2:el=>{const i=el.parentNode.querySelector('input');const v=i.value.trim();if(v)inviaRisposta(el.dataset.q,v)},
-  fatto:el=>segnaFatti([el.dataset.f],'Segnato come fatto'),
-  tutti:el=>segnaFatti(conti().ft.filter(v=>sezioneDi(v)===el.dataset.s).map(v=>v.id),'Segnati tutti come letti'),
+  rispondi2:el=>{if(!freschi())return mostra();const i=el.parentNode.querySelector('input');const v=i.value.trim();if(v)inviaRisposta(el.dataset.q,v)},
+  fatto:el=>!freschi()?mostra():segnaFatti([el.dataset.f],'Segnato come fatto'),
+  tutti:el=>!freschi()?mostra():segnaFatti(conti().ft.filter(v=>sezioneDi(v)===el.dataset.s).map(v=>v.id),'Segnati tutti come letti'),
   home:()=>vai('home'),
   apridafare:el=>{const v=(DATI.dafare||[]).find(x=>x.id===el.dataset.v);if(v){APERTI['s:'+sezioneDi(v)]=true;APERTI['v:'+v.id]=true}vai('dafare');const t=document.querySelector('details[data-p="v:'+(window.CSS&&CSS.escape?CSS.escape(el.dataset.v):el.dataset.v)+'"]');if(t)t.scrollIntoView({block:'center'})},
   apriprog:el=>{PROG_SEL=el.dataset.v;vai('progetto')},
@@ -1430,43 +1465,60 @@ document.addEventListener('click',e=>{
 ['input','change'].forEach(ev=>document.addEventListener(ev,e=>{const t=e.target;if(t.dataset&&t.dataset.b){BOZZE[t.dataset.b]=t.value;if(t.dataset.b==='cerca'&&ev==='input')mostra()}}));
 
 // ---------- Caricamento dati ----------
+let CARICO=false;
 async function carica(){
   const chiave=leggi(LS_KEY);
   if(!chiave){DATI=null;ST={t:'chiave'};mostra();return;}
+  if(CARICO)return;CARICO=true;
   const b=$('ref');b.disabled=true;b.textContent='…';
-  const GH=(f)=>fetch('https://api.github.com/repos/'+REPO+'/contents/'+f+'?t='+Date.now(),{headers:{'Authorization':'Bearer '+chiave,'Accept':'application/vnd.github.raw+json'},cache:'no-store'});
+  AGG={t:'corso',fine:0};aggiornaStriscia();
+  const t0=Date.now();
+  // tutte le richieste partono insieme (k31); ognuna torna {r,txt} oppure null se la rete non risponde
+  const GH=(f,acc)=>fetch('https://api.github.com/repos/'+REPO+'/contents/'+f+'?t='+Date.now(),{headers:{'Authorization':'Bearer '+chiave,'Accept':acc||'application/vnd.github.raw+json'},cache:'no-store'})
+    .then(async r=>({r:r,txt:await r.text().catch(()=>'')})).catch(()=>null);
+  const S=await Promise.all([GH(FILE),GH('officina.json'),GH('cuore.json'),GH('dafare.json'),GH('daprovare.json'),GH('quadro.json'),GH('stato-breve.json'),GH('fatti-otto','application/vnd.github+json')]);
+  const J=x=>{try{return JSON.parse(x.txt)}catch(e){return null}};
   try{
-    const r=await GH(FILE);
-    if(r.status===401||r.status===403){cancella(LS_KEY);DATI=null;ST={t:'chiave',err:'La chiave non funziona o è scaduta. Inseriscila di nuovo.'};conta('errore chiave rifiutata');mostra();return;}
-    if(r.status===404){ST={t:'vuoto'};if(!DATI)mostra();return;}
+    const m=S[0];
+    if(!m)throw new Error('rete');
+    const r=m.r;
+    if(r.status===401||r.status===403){cancella(LS_KEY);DATI=null;ST={t:'chiave',err:'La chiave non funziona o è scaduta. Inseriscila di nuovo.'};conta('errore chiave rifiutata');AGG={t:'',fine:0};mostra();return;}
+    if(r.status===404){ST={t:'vuoto'};AGG={t:'',fine:0};if(!DATI)mostra();else aggiornaStriscia();return;}
     if(!r.ok)throw new Error('http '+r.status);
-    const d=JSON.parse(await r.text());
-    try{const ro=await GH('officina.json');
-      if(ro.ok){const o=JSON.parse(await ro.text());
-        if(Array.isArray(o.lavori))d.lavori=o.lavori;
-        if(Array.isArray(o.domande))d.domande=o.domande;
-        if(Array.isArray(o.commenti))d.commenti=o.commenti;
-        if(o.pc&&typeof o.pc.lavoro==='boolean')d.pc=o.pc;
-        if(o.consumi)d.consumi=o.consumi;
-        d.offAgg=o.aggiornato; // lo scrive solo il Lenovo: vale come segnale di vita
-        if(o.aggiornato&&(!d.aggiornato||new Date(o.aggiornato)>new Date(d.aggiornato)))d.aggiornato=o.aggiornato;}
-    }catch(e){}
-    try{const rc=await GH('cuore.json');if(rc.ok){const c=JSON.parse(await rc.text());if(c&&c.il)d.cuore=c.il;}}catch(e){}
-    try{const rf=await GH('dafare.json');if(rf.ok){const f=JSON.parse(await rf.text());if(Array.isArray(f.voci))d.dafare=f.voci;}}catch(e){}
-    try{const rp=await GH('daprovare.json');if(rp.ok){const f=JSON.parse(await rp.text());if(Array.isArray(f.voci))d.daprovare=f.voci;}else if(rp.status===404){d.daprovare=[]}}catch(e){}
-    try{const rq=await GH('quadro.json');if(rq.ok){d.quadro=JSON.parse(await rq.text());}}catch(e){}
-    try{const rb=await GH('stato-breve.json');if(rb.ok){d.statoBreve=JSON.parse(await rb.text());}else if(rb.status===404){d.statoBreve=null}}catch(e){}
-    try{const rt=await fetch('https://api.github.com/repos/'+REPO+'/contents/fatti-otto?t='+Date.now(),{headers:{'Authorization':'Bearer '+chiave,'Accept':'application/vnd.github+json'},cache:'no-store'});if(rt.ok){const l=JSON.parse(await rt.text());if(Array.isArray(l))d.fattiOtto=l.map(x=>String(x.name||'').replace(/\.json$/,''))}}catch(e){}
+    const d=JSON.parse(m.txt);
+    const non=[];
+    // officina.json: se non si legge, le domande e i lavori del salvataggio/stato.json NON valgono (k31)
+    const o=S[1]&&S[1].r.ok?J(S[1]):null;
+    if(o){
+      if(Array.isArray(o.lavori))d.lavori=o.lavori;
+      if(Array.isArray(o.domande))d.domande=o.domande;else non.push('officina.json');
+      if(Array.isArray(o.commenti))d.commenti=o.commenti;
+      if(o.pc&&typeof o.pc.lavoro==='boolean')d.pc=o.pc;
+      if(o.consumi)d.consumi=o.consumi;
+      d.offAgg=o.aggiornato; // lo scrive solo il Lenovo: vale come segnale di vita
+      if(o.aggiornato&&(!d.aggiornato||new Date(o.aggiornato)>new Date(d.aggiornato)))d.aggiornato=o.aggiornato;
+    }else{non.push('officina.json');d.domande=[];}
+    const c=S[2]&&S[2].r.ok?J(S[2]):null;if(c&&c.il)d.cuore=c.il;
+    const f=S[3]&&S[3].r.ok?J(S[3]):null;
+    if(f&&Array.isArray(f.voci))d.dafare=f.voci;else{non.push('dafare.json');d.dafare=[];}
+    if(S[4]&&S[4].r.ok){const p=J(S[4]);if(p&&Array.isArray(p.voci))d.daprovare=p.voci;}else if(S[4]&&S[4].r.status===404){d.daprovare=[]}
+    if(S[5]&&S[5].r.ok){const q=J(S[5]);if(q)d.quadro=q;}
+    if(S[6]&&S[6].r.ok){const q=J(S[6]);if(q)d.statoBreve=q;}else if(S[6]&&S[6].r.status===404){d.statoBreve=null}
+    if(S[7]&&S[7].r.ok){const l=J(S[7]);if(Array.isArray(l))d.fattiOtto=l.map(x=>String(x.name||'').replace(/\.json$/,''))}
+    d.nonLetti=non;
     d.letto=new Date().toISOString();
+    d.durataMs=Date.now()-t0;
     salva(LS_DATI,JSON.stringify(d));
     rimandaRisposte();
+    AGG=non.length?{t:'errore',fine:0}:{t:'ok',fine:Date.now()+8000};
     disegna(d,false);
   }catch(e){
     conta('errore caricamento');
+    AGG={t:'errore',fine:0};
     const v=leggi(LS_DATI);
     if(v){try{disegna(JSON.parse(v),true);}catch(_){ST={t:'rete'};DATI=null;mostra();}}
     else{ST={t:'rete'};DATI=null;mostra();}
-  }finally{b.disabled=false;b.textContent='↻';}
+  }finally{CARICO=false;b.disabled=false;b.textContent='↻';aggiornaStriscia();}
 }
 function disegna(d,offline){d.dafareTutte=(d.dafare||[]).slice();d.dafare=maturi(d.dafare||[]);rinomina(d);DATI=d;OFF=offline;mostra();}
 

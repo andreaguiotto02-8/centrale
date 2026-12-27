@@ -216,7 +216,7 @@ select.campo{padding:0 10px}
 <div id="toast" hidden role="status"><span id="toast-t"></span><button id="toast-annulla" data-n="annulla">Annulla</button></div>
 
 <script>
-const VERSIONE='1.32.1';
+const VERSIONE='1.32.2';
 const VAPID_PUB='BNgwaJocY2ufDbvwn3qBRF4oxQhEOf4A986FwSKPjK8pLWM0nwSnJkEAW-WTbmtgKw2JlMLQZahPZlDBmIq4TLU';
 const REPO='andreaguiotto02-8/centrale-data';
 const FILE='stato.json';
@@ -491,13 +491,32 @@ function aperturaDaNotifica(id){
 if('serviceWorker' in navigator)navigator.serviceWorker.addEventListener('message',e=>{if(e.data&&e.data.tipo==='tocco')aperturaDaNotifica(e.data.id)});
 
 // ---------- Scrivere nell'archivio privato ----------
+// k20: GitHub rifiuta con 409 le scritture che arrivano nello stesso istante (es. la risposta insieme ai tocchi «Funziona»): si riprova.
+async function putRetry(url,H,body,keepalive){
+  let w;
+  for(let i=0;i<6;i++){
+    try{w=await fetch(url,{method:'PUT',headers:H,body:JSON.stringify(body),keepalive:(keepalive&&i===0)||undefined})}catch(e){w=null}
+    if(w&&w.ok)return w;
+    if(w&&w.status!==409&&w.status!==422&&w.status<500)return w;
+    await new Promise(r=>setTimeout(r,300+Math.random()*500*(i+1)));
+    try{const g=await fetch(url+'?t='+Date.now(),{headers:H,cache:'no-store'});if(g.ok)body.sha=(await g.json()).sha;else if(g.status===404)delete body.sha}catch(e){}
+  }
+  return w||{ok:false,status:0};
+}
 async function scriviRisposta(nome,dati,messaggio){
   const url='https://api.github.com/repos/'+REPO+'/contents/risposte/'+encodeURIComponent(nome)+'.json';
   const H={'Authorization':'Bearer '+leggi(LS_KEY),'Accept':'application/vnd.github+json'};
-  const body={message:messaggio,content:toB64(JSON.stringify(dati,null,1))};
-  let w=await fetch(url,{method:'PUT',headers:H,body:JSON.stringify(body),keepalive:true});
-  if(w.status===422){const g=await fetch(url+'?t='+Date.now(),{headers:H,cache:'no-store'});if(g.ok){body.sha=(await g.json()).sha;w=await fetch(url,{method:'PUT',headers:H,body:JSON.stringify(body)})}}
-  return w;
+  return putRetry(url,H,{message:messaggio,content:toB64(JSON.stringify(dati,null,1))},true);
+}
+// Risposte non ancora arrivate nell'archivio: restano qui e si rimandano da sole (all'apertura e a ogni aggiornamento)
+function daInviare(){try{return JSON.parse(leggi('centrale_da_inviare')||'{}')}catch(e){return {}}}
+async function rimandaRisposte(){
+  if(!leggi(LS_KEY))return;
+  const d=daInviare();
+  for(const id of Object.keys(d)){
+    try{const w=await scriviRisposta(id,{id:id,risposta:d[id].risposta,il:d[id].il},'Risposta di Otto');
+      if(w.ok){const x=daInviare();delete x[id];salva('centrale_da_inviare',JSON.stringify(x));conta('fatto risposta rimandata')}}catch(e){}
+  }
 }
 async function segnalaFatto(id,fatto){
   try{
@@ -506,7 +525,7 @@ async function segnalaFatto(id,fatto){
     const H={'Authorization':'Bearer '+chiave,'Accept':'application/vnd.github+json'};
     const body={message:'Otto: '+(fatto?'fatto ':'da rifare ')+id,content:toB64(JSON.stringify({id:id,fatto:fatto,il:new Date().toISOString()},null,1))};
     const g=await fetch(url+'?t='+Date.now(),{headers:H,cache:'no-store'});if(g.ok)body.sha=(await g.json()).sha;
-    await fetch(url,{method:'PUT',headers:H,body:JSON.stringify(body),keepalive:true});
+    await putRetry(url,H,body,true);
   }catch(e){conta('errore segna fatto')}
 }
 // Risposte alle domande
@@ -517,8 +536,9 @@ function inviaRisposta(id,testo){
   const r=risposteLocali();r[id]=testo;salva('centrale_risposte',JSON.stringify(r));delete BOZZE['q:'+id];mostra();
   conta('fatto risposta');
   conAnnulla('Risposta inviata',async()=>{
-    try{const w=await scriviRisposta(id,{id:id,risposta:testo,il:new Date().toISOString()},'Risposta di Otto');if(!w.ok)throw 0}
-    catch(e){togli();conta('errore invio risposta');toast('Non sono riuscito a inviarla. Controlla la connessione e riprova.',false)}
+    const il=new Date().toISOString();
+    try{const w=await scriviRisposta(id,{id:id,risposta:testo,il:il},'Risposta di Otto');if(!w.ok)throw 0}
+    catch(e){const x=daInviare();x[id]={risposta:testo,il:il};salva('centrale_da_inviare',JSON.stringify(x));conta('errore invio risposta');toast('Non è ancora partita: la rimando da sola appena possibile.',false)}
   },()=>{togli();conta('annullato risposta')});
 }
 // «Funziona»: la voce esce da daprovare.json e va in daprovare-archivio.json
@@ -1221,6 +1241,7 @@ function vAltro(){
     +'<p class="versione">Centrale, versione '+VERSIONE+'</p>';
 }
 const NOVITA=[
+  'Le risposte alle domande non si perdono più: se arrivano insieme ad altri tocchi si rimandano da sole.',
   'Domande con 2-3 scelte: tocchi quella che vuoi (o «Scrivi»). Prima quelle «Apri subito», sotto vedi quante altre aspettano.',
   'Nuovo «Stato in breve» (sotto il semaforo): lo scrive il Lenovo ogni 30 minuti. Una cosa che rinvii torna gialla dopo 7 giorni e rossa dopo 14.',
   'Le notifiche ora hanno la ricevuta: l\'app dice al Lenovo quali sono arrivate e quali hai aperto.',
@@ -1379,7 +1400,7 @@ const AZ={
     const bozza=t;delete BOZZE['k:'+id];delete SCRIVI['ko:'+id];
     inviaRichieste([{app:app,nomeApp:nomeProg(DATI||{},app),testo:testo,quando:'giro',voce:id,titolo:box.dataset.t}],'Problema inviato',{annulla:()=>{BOZZE['k:'+id]=bozza;SCRIVI['ko:'+id]=1},ripristina:()=>{BOZZE['k:'+id]=bozza;SCRIVI['ko:'+id]=1}});
   },
-  ricarica:async()=>{try{const reg=await navigator.serviceWorker.getRegistration('./');if(reg)await reg.update().catch(()=>{});const ks=await caches.keys();await Promise.all(ks.filter(k=>/^centrale-vd+$/.test(k)).map(k=>caches.delete(k)))}catch(e){}location.reload()},
+  ricarica:async()=>{try{const reg=await navigator.serviceWorker.getRegistration('./');if(reg)await reg.update().catch(()=>{});const ks=await caches.keys();await Promise.all(ks.filter(k=>/^centrale-v\d+$/.test(k)).map(k=>caches.delete(k)))}catch(e){}location.reload()},
   riprova:el=>inviaTesto({voce:'richiesta',titolo:'Riprova un lavoro',progetto:el.dataset.g||'sistema-pc',testo:'Riprova il lavoro «'+el.dataset.v+'» che non è riuscito. Fallo in piccolo se era troppo grande.',bozza:'_riprova',nome:'riprova lavoro',msg:'Ho chiesto di riprovare'}),
   sos:()=>apriSos(),
   sosesempio:el=>{const t=$('sos-t');t.value=el.textContent+(t.value.trim()?': '+t.value.trim():': ');t.focus()},
@@ -1438,6 +1459,7 @@ async function carica(){
     try{const rt=await fetch('https://api.github.com/repos/'+REPO+'/contents/fatti-otto?t='+Date.now(),{headers:{'Authorization':'Bearer '+chiave,'Accept':'application/vnd.github+json'},cache:'no-store'});if(rt.ok){const l=JSON.parse(await rt.text());if(Array.isArray(l))d.fattiOtto=l.map(x=>String(x.name||'').replace(/\.json$/,''))}}catch(e){}
     d.letto=new Date().toISOString();
     salva(LS_DATI,JSON.stringify(d));
+    rimandaRisposte();
     disegna(d,false);
   }catch(e){
     conta('errore caricamento');

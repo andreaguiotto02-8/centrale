@@ -216,7 +216,7 @@ select.campo{padding:0 10px}
 <div id="toast" hidden role="status"><span id="toast-t"></span><button id="toast-annulla" data-n="annulla">Annulla</button></div>
 
 <script>
-const VERSIONE='1.32.0';
+const VERSIONE='1.32.1';
 const VAPID_PUB='BNgwaJocY2ufDbvwn3qBRF4oxQhEOf4A986FwSKPjK8pLWM0nwSnJkEAW-WTbmtgKw2JlMLQZahPZlDBmIq4TLU';
 const REPO='andreaguiotto02-8/centrale-data';
 const FILE='stato.json';
@@ -287,6 +287,7 @@ let NOTIF='',NOTIF_CORSO=null;
 const supNotif=()=>'Notification' in window&&'serviceWorker' in navigator&&'PushManager' in window;
 function idTelefono(){let i=leggi('centrale_tel');if(!i){i=Date.now().toString(36)+Math.random().toString(36).slice(2,10);salva('centrale_tel',i)}return i}
 function statoNotif(st){NOTIF=st;if(VISTA==='home'||VISTA==='impostazioni')mostra()}
+function chiaveGiusta(sub){try{const k=sub.options&&sub.options.applicationServerKey;if(!k)return true;const a=new Uint8Array(k),b=urlB64(VAPID_PUB);return a.length===b.length&&a.every((x,i)=>x===b[i])}catch(e){return true}}
 async function registra(forza){
   const chiave=leggi(LS_KEY),reg=await navigator.serviceWorker.ready;
   const url='https://api.github.com/repos/'+REPO+'/contents/push/sub.json';
@@ -301,8 +302,10 @@ async function registra(forza){
     if(!Array.isArray(l))l=[];
     if(!forza&&sub&&l.some(x=>x&&x.endpoint===sub.endpoint))return;
     if(!nuova){
-      if(sub)await sub.unsubscribe();
-      sub=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:urlB64(VAPID_PUB)});nuova=true;
+      // k15: mai disiscrivere da soli. Si toglie l'iscrizione solo se Otto tocca «Attiva notifiche» (forza) o se e' fatta con un'altra chiave.
+      if(sub&&(forza||!chiaveGiusta(sub))){await sub.unsubscribe();sub=null}
+      if(!sub)sub=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:urlB64(VAPID_PUB)});
+      nuova=true;
     }
     const js=Object.assign(sub.toJSON(),{telefono:tel});
     l=l.filter(x=>x&&x.telefono!==tel&&x.endpoint!==js.endpoint&&x.endpoint!==vecchio);l.push(js);l=l.slice(-5);
@@ -1376,7 +1379,7 @@ const AZ={
     const bozza=t;delete BOZZE['k:'+id];delete SCRIVI['ko:'+id];
     inviaRichieste([{app:app,nomeApp:nomeProg(DATI||{},app),testo:testo,quando:'giro',voce:id,titolo:box.dataset.t}],'Problema inviato',{annulla:()=>{BOZZE['k:'+id]=bozza;SCRIVI['ko:'+id]=1},ripristina:()=>{BOZZE['k:'+id]=bozza;SCRIVI['ko:'+id]=1}});
   },
-  ricarica:async()=>{try{const rs=await navigator.serviceWorker.getRegistrations();await Promise.all(rs.map(r=>r.unregister()));const ks=await caches.keys();await Promise.all(ks.map(k=>caches.delete(k)))}catch(e){}location.reload()},
+  ricarica:async()=>{try{const reg=await navigator.serviceWorker.getRegistration('./');if(reg)await reg.update().catch(()=>{});const ks=await caches.keys();await Promise.all(ks.filter(k=>/^centrale-vd+$/.test(k)).map(k=>caches.delete(k)))}catch(e){}location.reload()},
   riprova:el=>inviaTesto({voce:'richiesta',titolo:'Riprova un lavoro',progetto:el.dataset.g||'sistema-pc',testo:'Riprova il lavoro «'+el.dataset.v+'» che non è riuscito. Fallo in piccolo se era troppo grande.',bozza:'_riprova',nome:'riprova lavoro',msg:'Ho chiesto di riprovare'}),
   sos:()=>apriSos(),
   sosesempio:el=>{const t=$('sos-t');t.value=el.textContent+(t.value.trim()?': '+t.value.trim():': ');t.focus()},

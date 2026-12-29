@@ -223,7 +223,7 @@ select.campo{padding:0 10px}
 <div id="toast" hidden role="status"><span id="toast-t"></span><button id="toast-annulla" data-n="annulla">Annulla</button></div>
 
 <script>
-const VERSIONE='1.32.3';
+const VERSIONE='1.32.4';
 const VAPID_PUB='BNgwaJocY2ufDbvwn3qBRF4oxQhEOf4A986FwSKPjK8pLWM0nwSnJkEAW-WTbmtgKw2JlMLQZahPZlDBmIq4TLU';
 const REPO='andreaguiotto02-8/centrale-data';
 const FILE='stato.json';
@@ -821,8 +821,23 @@ function titoloPulito(l){
 }
 function chiaveProblema(t){return String(t||'').toLowerCase().replace(/[^a-z0-9à-ù ]/g,'').replace(/\s+/g,' ').trim()}
 function stessaChiave(a,b){if(!a||!b)return false;const c=a.length<=b.length?a:b,l=a.length<=b.length?b:a;return c.length>=15&&l.indexOf(c)===0}
+// k56: un lavoro finito in da-guardare-archivio.json (superato) non conta più come «non riuscito».
+// Stesso progetto e stesso codice (k46...) oppure stesso nome file; vale per i lavori fino al giorno della chiusura.
+function eArchiviato(l,d){
+  const ar=(d&&d.archivio)||[];
+  if(!ar.length)return false;
+  const cod=codiceLavoro(l.titolo),t=dataDi(l);
+  return ar.some(a=>{
+    if(!a||!a.nome)return false;
+    if(a.progetto&&l.progetto&&a.progetto!==l.progetto)return false;
+    const ch=a.chiuso?new Date(a.chiuso).getTime():NaN;
+    if(!isNaN(ch)&&t>ch)return false;
+    const nome=String(a.nome).replace(/\.md$/i,'').toLowerCase(),ac=codiceLavoro(nome);
+    return (ac&&ac===cod)||String(l.id||'').toLowerCase().indexOf('/'+nome+'.md')>=0;
+  });
+}
 function problemiRecenti(d){
-  const lav=(d.lavori||[]).filter(l=>l&&l.titolo).slice().sort((a,b)=>dataDi(a)-dataDi(b));
+  const lav=(d.lavori||[]).filter(l=>l&&l.titolo&&!eArchiviato(l,d)).slice().sort((a,b)=>dataDi(a)-dataDi(b));
   const G=[];
   lav.forEach(l=>{
     const cod=codiceLavoro(l.titolo),tit=titoloPulito(l),k=chiaveProblema(tit);
@@ -880,7 +895,7 @@ function bloccoLenovo(d){
   const lav=d.lavori||[],acc=lenovoAcceso(d),fermo=!OFF&&lenovoFermo(d);
   const corso=lav.filter(l=>l.stato==='corso').sort((a,b)=>dataDi(b)-dataDi(a))[0];
   const coda=codaVera(d);
-  const ult=lav.filter(l=>l.stato==='fatto'||l.stato==='problema').sort((a,b)=>dataDi(b)-dataDi(a))[0];
+  const ult=lav.filter(l=>(l.stato==='fatto'||l.stato==='problema')&&!eArchiviato(l,d)).sort((a,b)=>dataDi(b)-dataDi(a))[0];
   const sig=d.cuore?'ultimo segnale '+quando(d.cuore):'nessun segnale ancora';
   const h=new Date().getHours(),notte=h<7||h>=23;
   const st=acc?['ok','Acceso']:fermo?['bad','Non risponde']:acc===false?['idle',notte?'Spento (di notte è normale)':'Spento']:['idle','Stato non noto'];
@@ -1274,6 +1289,7 @@ function vAltro(){
     +'<p class="versione">Centrale, versione '+VERSIONE+'</p>';
 }
 const NOVITA=[
+  'Problemi: un lavoro superato (messo da parte da Claude) o poi riuscito non compare più come «non riuscito».',
   'Se i dati non sono aggiornati vedi una striscia rossa in cima con l\'ora e «Riprova»: le domande e «Segna fatto» restano spenti finché non aggiorni. ↻ ora dice «Aggiorno…» e poi «Aggiornato alle HH:MM», ed è più veloce.',
   'Da fare tu: le voci in pausa o «NON farlo» non contano più tra le urgenze.',
   'Le risposte alle domande non si perdono più: se arrivano insieme ad altri tocchi si rimandano da sole.',
@@ -1476,7 +1492,7 @@ async function carica(){
   // tutte le richieste partono insieme (k31); ognuna torna {r,txt} oppure null se la rete non risponde
   const GH=(f,acc)=>fetch('https://api.github.com/repos/'+REPO+'/contents/'+f+'?t='+Date.now(),{headers:{'Authorization':'Bearer '+chiave,'Accept':acc||'application/vnd.github.raw+json'},cache:'no-store'})
     .then(async r=>({r:r,txt:await r.text().catch(()=>'')})).catch(()=>null);
-  const S=await Promise.all([GH(FILE),GH('officina.json'),GH('cuore.json'),GH('dafare.json'),GH('daprovare.json'),GH('quadro.json'),GH('stato-breve.json'),GH('fatti-otto','application/vnd.github+json')]);
+  const S=await Promise.all([GH(FILE),GH('officina.json'),GH('cuore.json'),GH('dafare.json'),GH('daprovare.json'),GH('quadro.json'),GH('stato-breve.json'),GH('fatti-otto','application/vnd.github+json'),GH('da-guardare-archivio.json')]);
   const J=x=>{try{return JSON.parse(x.txt)}catch(e){return null}};
   try{
     const m=S[0];
@@ -1505,6 +1521,7 @@ async function carica(){
     if(S[5]&&S[5].r.ok){const q=J(S[5]);if(q)d.quadro=q;}
     if(S[6]&&S[6].r.ok){const q=J(S[6]);if(q)d.statoBreve=q;}else if(S[6]&&S[6].r.status===404){d.statoBreve=null}
     if(S[7]&&S[7].r.ok){const l=J(S[7]);if(Array.isArray(l))d.fattiOtto=l.map(x=>String(x.name||'').replace(/\.json$/,''))}
+    if(S[8]&&S[8].r.ok){const a=J(S[8]);if(a&&Array.isArray(a.lavori))d.archivio=a.lavori;}else if(S[8]&&S[8].r.status===404){d.archivio=[]}
     d.nonLetti=non;
     d.letto=new Date().toISOString();
     d.durataMs=Date.now()-t0;
